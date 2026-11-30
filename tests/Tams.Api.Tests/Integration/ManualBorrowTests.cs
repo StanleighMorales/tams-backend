@@ -79,4 +79,57 @@ public class ManualBorrowTests(ApiFixture api)
         var listed = await rig.Admin.GetAsync($"/api/loans?type=MANUAL&studentId={rig.StudentId}").Ok();
         Assert.Equal(2, listed.GetProperty("total").GetInt32());
     }
+
+    [Fact]
+    public async Task A_damaged_item_is_refused_and_nothing_is_lent()
+    {
+        var (rig, staff, _) = await Setup();
+        await using var _ = await rig.Settings(maxItems: 1, maxActive: 3);
+        var good = await rig.Asset();
+        var damaged = await rig.Asset("DAMAGED");
+
+        await staff.PostRawAsync("/api/loans/manual", Body(rig, [good.Id, damaged.Id])).Expect(409, "ASSET_DAMAGED");
+
+        Assert.Equal("IN_STORAGE", await rig.AssetStatus(good.Id)); // all or nothing
+    }
+
+    [Fact]
+    public async Task An_item_already_out_is_refused()
+    {
+        var (rig, staff, _) = await Setup();
+        await using var _ = await rig.Settings(maxItems: 1, maxActive: 3);
+        var item = await rig.Asset();
+        await staff.PostRawAsync("/api/loans/manual", Body(rig, [item.Id])).Ok(201);
+
+        await staff.PostRawAsync("/api/loans/manual", Body(rig, [item.Id])).Expect(409, "ASSET_NOT_AVAILABLE");
+    }
+
+    [Fact]
+    public async Task A_student_over_the_loan_limit_is_refused()
+    {
+        var (rig, staff, _) = await Setup(); // default cap is 1 active loan
+        var a = await rig.Asset();
+        var b = await rig.Asset();
+
+        await staff.PostRawAsync("/api/loans/manual", Body(rig, [a.Id, b.Id])).Expect(409, "LOAN_LIMIT_REACHED");
+    }
+
+    [Fact]
+    public async Task A_reason_is_required()
+    {
+        var (rig, staff, _) = await Setup();
+        var item = await rig.Asset();
+
+        await staff.PostRawAsync("/api/loans/manual", Body(rig, [item.Id], reason: " ")).Expect(400, "reason");
+    }
+
+    [Fact]
+    public async Task Custodians_and_instructors_cannot_record_a_manual_loan()
+    {
+        var (rig, _, _) = await Setup();
+        var item = await rig.Asset();
+
+        await (await api.As("CUSTODIAN")).PostRawAsync("/api/loans/manual", Body(rig, [item.Id])).Expect(403);
+        await rig.Instructor.PostRawAsync("/api/loans/manual", Body(rig, [item.Id])).Expect(403);
+    }
 }
