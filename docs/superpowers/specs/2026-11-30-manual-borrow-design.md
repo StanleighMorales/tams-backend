@@ -4,7 +4,7 @@ Lets staff record a loan from the web when the counter kiosk, the room station, 
 
 ## Decisions
 
-- **Proof.** Staff attestation plus a required reason replaces the instructor approval and the checkout photo. No instructor approval, no photo upload.
+- **Proof.** Staff attestation plus a required reason replaces the instructor approval and the checkout photo. No instructor approval. A photo proof (base64 JPEG in `photo`) is optional, added 2026-11-30.
 - **Room check.** Staff choose per request with `roomStationDown`. When true, custody is `NotRequired`: no transit deadline, no late-arrival anomaly. When false, the normal room tap-in applies.
 - **Liability.** `ApprovedByUserId` stays null, so the student is liable and no instructor is frozen over an approval they never gave. The creating staff member is stored in `created_by_user_id`.
 - **Rules not bypassed.** Holds, freezes, the active-loan limit, DAMAGED items and unavailable items are refused exactly as at the kiosk. There is no override on this endpoint.
@@ -37,7 +37,7 @@ Errors reuse the kiosk error codes (`ASSET_NOT_AVAILABLE`, the DAMAGED code, hol
 
 ## Schema
 
-- `LoanType.Manual`. `ck_loans_standard_photo` only constrains `STANDARD`, so no photo is needed.
+- `LoanType.Manual`. `ck_loans_standard_photo` only constrains `STANDARD`, so the photo can stay optional.
 - New `loans` columns: `created_by_user_id`, `manual_reason`, `manual_ref`.
 - `SessionId` and `CheckoutStationId` are non-null foreign keys. Each request writes one COMPLETED `MANUAL` session on the active counter kiosk station (oldest), so no fake station shows in station health or offline notices.
 
@@ -47,4 +47,4 @@ Integration tests for: single item; several items in one request; DAMAGED item; 
 
 ## Out of scope
 
-Instructor approval, photo upload, bulk or offline-queue mode, hold/freeze override.
+Instructor approval, bulk or offline-queue mode, hold/freeze override.
