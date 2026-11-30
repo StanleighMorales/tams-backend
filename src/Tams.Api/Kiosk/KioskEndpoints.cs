@@ -87,7 +87,7 @@ public static class KioskEndpoints
         SessionType? requested = null;
         if (req.Type is not null)
         {
-            if (!Support.TryParse<SessionType>(req.Type, out var t) || t == SessionType.Enrollment)
+            if (!Support.TryParse<SessionType>(req.Type, out var t) || t is SessionType.Enrollment or SessionType.Manual)
                 return Invalid("type", "Must be CHECKOUT, RETURN, EVENT_BATCH or EVENT_RETURN.");
             requested = t;
         }

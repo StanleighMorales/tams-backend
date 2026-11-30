@@ -37,14 +37,14 @@ namespace Tams.Api.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "liability_reason", new[] { "MISSING", "DAMAGE" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "liability_status", new[] { "OUTSTANDING", "SETTLED_PAYMENT", "SETTLED_REPLACEMENT", "WAIVED" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "loan_status", new[] { "ACTIVE", "OVERDUE", "RETURNED", "MISSING", "CANCELLED" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "loan_type", new[] { "STANDARD", "EVENT" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "loan_type", new[] { "STANDARD", "EVENT", "MANUAL" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "media_kind", new[] { "CHECKOUT_PHOTO", "ASSET_IMAGE", "AUDIT_REPORT", "AUDIT_IMPORT", "QR_SHEET" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "penalty_reason", new[] { "LATE_ARRIVAL_LIMIT", "OVERDUE", "MISSING" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "penalty_status", new[] { "ACTIVE", "CLEARED" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "record_status", new[] { "ACTIVE", "INACTIVE" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "scan_result", new[] { "VERIFIED", "VERIFIED_LATE", "WRONG_ROOM", "NOT_BORROWED", "UNKNOWN_TAG" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "session_status", new[] { "AWAITING_FINGERPRINT", "AWAITING_ASSET", "AWAITING_PHOTO", "AWAITING_APPROVAL", "AWAITING_CONFIRM", "COMPLETED", "DECLINED", "CANCELLED", "EXPIRED", "FAILED" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "session_type", new[] { "CHECKOUT", "RETURN", "EVENT_BATCH", "EVENT_RETURN", "ENROLLMENT" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "session_type", new[] { "CHECKOUT", "RETURN", "EVENT_BATCH", "EVENT_RETURN", "ENROLLMENT", "MANUAL" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "station_health", new[] { "ONLINE", "WARNING", "OFFLINE" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "station_type", new[] { "COUNTER_KIOSK", "ROOM_STATION" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "student_standing", new[] { "GOOD", "WARNED", "BLOCKED" });
@@ -1250,6 +1250,10 @@ namespace Tams.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("coordinator_user_id");
 
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
                     b.Property<CustodyState>("CustodyState")
                         .HasColumnType("custody_state")
                         .HasColumnName("custody_state");
@@ -1275,6 +1279,16 @@ namespace Tams.Api.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("loan_no");
+
+                    b.Property<string>("ManualReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("manual_reason");
+
+                    b.Property<string>("ManualRef")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("manual_ref");
 
                     b.Property<DateTimeOffset?>("MissingAt")
                         .HasColumnType("timestamp with time zone")
@@ -1358,6 +1372,9 @@ namespace Tams.Api.Data.Migrations
 
                     b.HasIndex("CoordinatorUserId")
                         .HasDatabaseName("ix_loans_coordinator_user_id");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_loans_created_by_user_id");
 
                     b.HasIndex("DestinationRoomId")
                         .HasDatabaseName("ix_loans_destination_room_id");
@@ -2753,6 +2770,12 @@ namespace Tams.Api.Data.Migrations
                         .HasForeignKey("CoordinatorUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_loans_coordinator_user_id");
+
+                    b.HasOne("Tams.Api.Data.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_loans_created_by_user_id");
 
                     b.HasOne("Tams.Api.Data.Entities.Room", null)
                         .WithMany()
