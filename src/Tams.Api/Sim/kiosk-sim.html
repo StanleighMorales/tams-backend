@@ -302,8 +302,28 @@ video,canvas.cam{width:100%;max-width:240px;background:#000;border-radius:8px;di
     <label class="inline"><input type="checkbox" id="loansAuto" checked> auto refresh</label>
   </div>
   <div class="hint">Click a row for loan detail.</div>
-  <div class="scroll"><table id="loans" aria-label="Loans"><thead><tr><th>Loan</th><th>Asset</th><th>Student</th><th>Status</th><th>Custody</th><th>Room</th><th>Due</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table id="loans" aria-label="Loans"><thead><tr><th>Loan</th><th>Type</th><th>Asset</th><th>Student</th><th>Status</th><th>Custody</th><th>Room</th><th>Due</th></tr></thead><tbody></tbody></table></div>
   <pre id="loanDetail" hidden></pre>
+  <details class="more" id="mbBox"><summary>Manual borrow <small>POST /loans/manual, when the kiosk or room reader is down (E13)</small></summary>
+    <div class="row">
+      <label>Student no.<input id="mbStudent" list="studentList" size="12" value="2024-0002" autocomplete="off"></label>
+      <label>Destination room<select id="mbRoom"></select></label>
+      <label>Class length (h)<select id="mbLen"><option value="90">1.5</option><option value="120">2</option><option value="150">2.5</option><option value="180">3</option></select></label>
+    </div>
+    <div class="row">
+      <label>Items in storage (Ctrl-click for several)<select id="mbItems" multiple size="4"></select></label>
+      <button id="mbReload">Reload items</button>
+    </div>
+    <div class="row">
+      <label>Reason<select id="mbReason"><option>Kiosk down</option><option>Room reader down</option><option>Both down</option><option>Other</option></select></label>
+      <label>Other reason<input id="mbOther" size="20" autocomplete="off"></label>
+      <label>Paper slip no.<input id="mbRef" size="10" autocomplete="off"></label>
+      <label class="inline"><input type="checkbox" id="mbRoomDown"> Room station is down (skip the room tap)</label>
+    </div>
+    <div class="row"><button id="mbGo" class="primary">Record manual borrow</button><button id="mbReturn">Staff return the last manual loans</button></div>
+    <div id="mbRes" class="result" role="status" aria-live="polite">Recorded as the signed-in staff account.</div>
+    <div class="hint">No fingerprint, photo or instructor approval; the student is liable. With the room station up the item still needs the room tap (Room reader panel). Items marked DAMAGED are listed so the refusal can be tried.</div>
+  </details>
   <details class="more"><summary>Account</summary>
     <div class="row">
       <label>Email<input id="stEmail" size="20" autocomplete="off"></label>
@@ -752,7 +772,7 @@ setInterval(() => { if (sr.live) refreshPending(); }, 15000);
 async function staffLogin() {
   const ok = await login("staff", cfg.stEmail, $("stPw").value);
   $("stWho").textContent = ok ? `${actors.staff.user.firstName} (${actors.staff.user.role}).` : "login failed.";
-  if (ok) { connectHub("staff"); refreshLoans(); loadStudents(); } return ok;
+  if (ok) { connectHub("staff"); refreshLoans(); loadStudents(); loadManual(); } return ok;
 }
 $("stLogin").onclick = staffLogin;
 let loanTimer; function refreshLoansSoon() { clearTimeout(loanTimer); loanTimer = setTimeout(refreshLoans, 400); }
@@ -762,7 +782,7 @@ async function refreshLoans() {
   const tb = $("loans").tBodies[0]; tb.textContent = "";
   for (const l of r.data.items) {
     const tr = tb.insertRow(); tr.className = "click"; tr.tabIndex = 0;
-    const vals = [l.loanNo, l.asset && l.asset.assetCode, l.student ? l.student.studentNo : (l.coordinator ? "coord." : ""), l.status, l.custodyState, l.destinationRoom && l.destinationRoom.code, l.dueAt && new Date(l.dueAt).toLocaleTimeString()];
+    const vals = [l.loanNo, l.type, l.asset && l.asset.assetCode, l.student ? l.student.studentNo : (l.coordinator ? "coord." : ""), l.status, l.custodyState, l.destinationRoom && l.destinationRoom.code, l.dueAt && new Date(l.dueAt).toLocaleTimeString()];
     for (const v of vals) tr.insertCell().textContent = v ?? "";
     const open = async () => { const d = await api("GET", `/loans/${l.id}`, { actor: "staff" }); const p = $("loanDetail"); p.hidden = false; p.textContent = JSON.stringify(d.data, null, 2); };
     tr.onclick = open; tr.onkeydown = e => { if (e.key === "Enter") open(); };
@@ -778,6 +798,48 @@ async function loadStudents() {
   actors.staff.students = r.data.items; const dl = $("studentList"); dl.textContent = "";
   for (const s of r.data.items) dl.append(new Option(`${s.firstName} ${s.lastName}`, s.studentNo));
 }
+
+// ---------------------------------------------------------------- manual borrow (E13): staff record a loan when the kiosk or room reader is down
+const M = { last: [] };
+const needStaff = async () => !!actors.staff.token || await staffLogin();
+async function loadManual() {
+  if (!actors.staff.token) return;
+  const [a, r] = await Promise.all([
+    api("GET", "/assets?status=IN_STORAGE&type=BORROWABLE&pageSize=100", { actor: "staff", poll: true }),
+    api("GET", "/rooms?pageSize=100", { actor: "staff", poll: true })]);
+  if (a.ok) { const s = $("mbItems"); s.textContent = ""; for (const x of a.data.items) s.add(new Option(`${x.assetCode} ${x.name}${x.condition === "DAMAGED" ? " (DAMAGED)" : ""}`, x.id)); }
+  if (r.ok) { const s = $("mbRoom"), cur = s.value; s.textContent = ""; for (const x of r.data.items.filter(x => !x.isStorage)) s.add(new Option(`${x.code} ${x.name}`, x.id)); if (cur) s.value = cur; }
+}
+/** o overrides the form: {studentNo, assetIds, roomId, minutes, roomDown, reason, paperRef} */
+async function manualBorrow(o = {}) {
+  if (!await needStaff()) return { ok: false, status: 0, data: { code: "NO_STAFF_LOGIN" } };
+  const st = await studentByNo(o.studentNo || $("mbStudent").value.trim());
+  const body = {
+    studentId: st ? st.id : null, assetIds: o.assetIds || [...$("mbItems").selectedOptions].map(x => x.value),
+    destinationRoomId: o.roomId || $("mbRoom").value || null, classLengthMinutes: o.minutes || +$("mbLen").value,
+    roomStationDown: o.roomDown ?? $("mbRoomDown").checked,
+    reason: o.reason ?? ($("mbReason").value === "Other" ? $("mbOther").value : $("mbReason").value),
+    paperRef: o.paperRef ?? ($("mbRef").value.trim() || null),
+  };
+  const r = await api("POST", "/loans/manual", { actor: "staff", body });
+  $("mbRes").className = "result " + (r.ok ? "ok" : "bad");
+  $("mbRes").textContent = r.ok
+    ? `Recorded ${r.data.items.map(l => `${l.loanNo} ${l.asset.assetCode} (${l.custodyState})`).join(", ")} by ${r.data.items[0].createdBy.fullName}`
+    : `Refused: ${r.status} ${(r.data && r.data.code) || ""}${r.data && r.data.errors ? " " + JSON.stringify(r.data.errors) : ""}`;
+  if (r.ok) M.last = r.data.items;
+  refreshLoansSoon(); loadManual();
+  return r;
+}
+async function staffReturn(loans) {
+  for (const l of loans) await api("POST", `/loans/${l.id}/return`, { actor: "staff", body: { note: "Returned in the simulator" } });
+  refreshLoansSoon(); loadManual();
+}
+async function assetIdByCode(code) { const r = await api("GET", `/assets?q=${encodeURIComponent(code)}`, { actor: "staff" }); const a = r.ok && r.data.items.find(x => x.assetCode === code); return a ? a.id : null; }
+async function roomIdByCode(code) { const r = await api("GET", "/rooms?pageSize=100", { actor: "staff" }); const x = r.ok && r.data.items.find(x => x.code === code); return x ? x.id : null; }
+$("mbGo").onclick = () => manualBorrow();
+$("mbReturn").onclick = async () => { await staffReturn(M.last); $("mbRes").className = "result"; $("mbRes").textContent = M.last.length ? `Returned ${M.last.map(l => l.loanNo).join(", ")}.` : "No manual loans recorded yet."; M.last = []; };
+$("mbReload").onclick = loadManual;
+$("mbReason").onchange = () => { $("mbRoomDown").checked = /Room|Both/.test($("mbReason").value); };
 
 // ---------------------------------------------------------------- room reader + enrollment
 async function roomTap(tag) {
@@ -967,6 +1029,42 @@ const SCEN = [
     await heartbeat(); await sleep(500); const back = await health();
     return { status: `${was} > ${off ? "OFFLINE" : "never offline"} > ${back}`, failureCode: null };
   }, r => /^ONLINE > OFFLINE > ONLINE$/.test(r.status)],
+  // E13 manual borrow, all as staff on the web. 2024-0002 and 2024-0003 so the kiosk scenarios' student (2024-0001) keeps its loan cap.
+  ["Manual borrow: kiosk down, room check-in, staff return", async () => {
+    if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
+    const r = await manualBorrow({ studentNo: "2024-0002", assetIds: [await assetIdByCode("LT-001")], roomId: await roomIdByCode("LAB-101"),
+      roomDown: false, reason: "Kiosk down", paperRef: "SIM-1" });
+    if (!r.ok) return { status: "REFUSED", failureCode: r.data && r.data.code };
+    await roomTap("E2000017221101441890");   // ROOM-101 is in LAB-101
+    const d = await api("GET", `/loans/${r.data.items[0].id}`, { actor: "staff" });
+    await staffReturn(r.data.items);
+    return { status: r.data.items[0].type, custody: d.ok && d.data.loan.custodyState, failureCode: null };
+  }, r => r.status === "MANUAL" && r.custody === "VERIFIED"],
+  ["Manual borrow: kiosk and room reader down, staff return", async () => {
+    if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
+    const r = await manualBorrow({ studentNo: "2024-0002", assetIds: [await assetIdByCode("LT-002")], roomId: await roomIdByCode("LAB-102"),
+      roomDown: true, reason: "Both down", paperRef: null });
+    if (!r.ok) return { status: "REFUSED", failureCode: r.data && r.data.code };
+    await staffReturn(r.data.items);
+    return { status: r.data.items[0].type, custody: r.data.items[0].custodyState, failureCode: null };
+  }, r => r.status === "MANUAL" && r.custody === "NOT_REQUIRED"],
+  ["Denied: manual borrow of an item already out", async () => {
+    if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
+    const item = await assetIdByCode("LT-002"), room = await roomIdByCode("LAB-101");
+    const first = await manualBorrow({ studentNo: "2024-0002", assetIds: [item], roomId: room, roomDown: false, reason: "Kiosk down", paperRef: null });
+    if (!first.ok) return { status: "REFUSED", failureCode: first.data && first.data.code };
+    try {
+      const second = await manualBorrow({ studentNo: "2024-0003", assetIds: [item], roomId: room, roomDown: false, reason: "Kiosk down", paperRef: null });
+      return { status: second.status, failureCode: second.data && second.data.code };
+    } finally { await staffReturn(first.data.items); }
+  }, r => r.failureCode === "ASSET_NOT_AVAILABLE"],
+  ["Denied: manual borrow without a reason", async () => {
+    if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
+    const r = await manualBorrow({ studentNo: "2024-0002", assetIds: [await assetIdByCode("LT-001")], roomId: await roomIdByCode("LAB-101"),
+      roomDown: false, reason: " ", paperRef: null });
+    if (r.ok) await staffReturn(r.data.items);
+    return { status: r.status, failureCode: r.data && (r.data.code || (r.data.errors && Object.keys(r.data.errors).join(","))) };
+  }, r => r.status === 400],
 ];
 async function approvalTimeout() {
   let prior = null;
@@ -1015,7 +1113,7 @@ $("resetDb").onclick = async () => {
     : "Reset failed (" + (r ? r.status : "network error") + "). Check the API log.";
   b.disabled = false; b.textContent = "Reset database";
 };
-window.SIM = { runScenario, SCEN, api, actors, K, checkoutFlow, returnFlow, cfg, phoneLogin, staffLogin };
+window.SIM = { runScenario, SCEN, api, actors, K, checkoutFlow, returnFlow, cfg, phoneLogin, staffLogin, manualBorrow, staffReturn };
 
 // ---------------------------------------------------------------- boot
 lcdSet(["TAMS Counter", "Tap auth card", "", ""]);

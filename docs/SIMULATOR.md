@@ -102,6 +102,15 @@ In the event batch scenario, **X / Cancel undoes the last item lent** (TAMS-120)
 in storage and the LCD reads "Removed <code>"; with no items left, X ends the session as before. Staff can void an unopened event loan with
 `POST /loans/{id}/void` `{"reason":"..."}`; the loan detail shows a `VOIDED` ledger row.
 
+**Manual borrow (E13).** For when the kiosk, the room reader, or both are down. In the Admin and loans panel open "Manual borrow" (staff
+login): pick a student no., one or more items in storage (Ctrl-click), the room, class length, a reason and an optional paper slip no.,
+then "Record manual borrow" (`POST /loans/manual`). Choosing "Room reader down" or "Both down" ticks "Room station is down", which makes
+the loan `NOT_REQUIRED` (no room tap); unticked, the loan is `AWAITING_ARRIVAL` and "Tap tag at room door" checks it in as usual. The
+result line shows the loan numbers and the staff member recorded as `createdBy`; a refusal shows the code (`ASSET_DAMAGED`,
+`ASSET_NOT_AVAILABLE`, `LOAN_LIMIT_REACHED`, `STUDENT_ON_HOLD`, `VALIDATION_FAILED` ...). "Staff return the last manual loans" closes
+them with `POST /loans/{id}/return`. The loans table has a Type column (`STANDARD`, `EVENT`, `MANUAL`). The form defaults to student
+2024-0002 so the kiosk scenarios' student keeps its one-loan cap.
+
 Wi-Fi off stops polling and heartbeats; the staff panel shows the station going Warning, then Offline (US-15).
 
 ## Panels and the Jira tickets
@@ -114,7 +123,7 @@ Wi-Fi off stops polling and heartbeats; the staff panel shows the station going 
 | Counter kiosk (LCD2004, buttons, buzzer, webcam) | 4x20 LCD from `lcdLines`, OK/X, tones per step, camera with retry and fault | `.../photo`, `.../confirm`, `.../cancel`, session polling | TAMS-76 (LCD), TAMS-77 (buttons, buzzer), TAMS-78 (checkout flow, 2 s polling) |
 | Room reader | room tag tap, LED and tone from `signal`; sends the key from the "Room reader X-Station-Key" field | `POST /stations/{code}/scans` | TAMS-80 (room station build), TAMS-111 |
 | Instructor phone | approve or decline, destination room, class length | `/auth/login`, `/approvals/*`, `/hubs/live` | TAMS-35, TAMS-74, TAMS-75 (mobile approvals) |
-| Admin and loans | loan list and detail | `GET /loans`, `GET /loans/{id}` | TAMS-68, TAMS-69 (web loans) |
+| Admin and loans | loan list and detail; manual borrow form | `GET /loans`, `GET /loans/{id}`, `POST /loans/manual`, `POST /loans/{id}/return` | TAMS-68, TAMS-69 (web loans); E13 |
 | Scenarios | drive all of the above | all | acceptance checks for 50 to 53 |
 
 The ticket column is the Jira ticket whose firmware or client the panel stands in for (TAMS-79, the return-flow firmware, is exercised by the Return scenario).
@@ -137,6 +146,10 @@ item not on loan, wrong-room scan, plus four added for the firmware work:
   `EVENT_BATCH`, two tags are borrowed, OK; then `EVENT_RETURN` returns both. The event is closed afterwards.
 - **Wi-Fi drop** (waits about a minute): sends a heartbeat, turns Wi-Fi off, waits for `GET /stations/health` to say Offline, turns
   Wi-Fi back on, and expects Online after the next heartbeat.
+- **Manual borrow (E13), four scenarios, all as staff on the web:** kiosk down (LT-001 to LAB-101, room tap at `ROOM-101`, expects
+  `VERIFIED`, then staff return); kiosk and room reader down (LT-002 to LAB-102, expects `NOT_REQUIRED`, staff return); denied, item
+  already out (LT-002 lent to 2024-0002, then asked for 2024-0003, expects `ASSET_NOT_AVAILABLE`); denied, blank reason (expects 400).
+  They use 2024-0002 and 2024-0003 and return what they lend.
 
 Each logs `SCENARIO PASS/FAIL` in the event log. Checkouts leave a loan open until it is returned, so run "Return" between
 checkouts you start by hand (the loan-limit and wrong-room scenarios return their own). `/sim#run=<index>` runs one scenario on load
