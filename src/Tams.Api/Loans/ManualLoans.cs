@@ -61,7 +61,10 @@ public static class ManualLoans
             : await db.NonComplianceMarks.CountAsync(m => m.StudentId == student.Id && m.Status == PenaltyStatus.Active, ct) >= block
                 ? ErrorCodes.StudentBlocked
             : await db.ProfileHolds.AnyAsync(h => h.StudentId == student.Id && h.Status == PenaltyStatus.Active, ct) ? "STUDENT_ON_HOLD"
-            : (await LimitAsync(db, settings, student.Id, ct)).Limit < ids.Count ? "LOAN_LIMIT_REACHED"
+            // Only the loan cap: max_items_per_transaction is a kiosk limit and this is not a kiosk transaction.
+            : await db.Loans.CountAsync(l => l.StudentId == student.Id
+                && (l.Status == LoanStatus.Active || l.Status == LoanStatus.Overdue), ct) + ids.Count
+                > await settings.GetIntAsync(SettingKeys.MaxActiveLoans, ct) ? "LOAN_LIMIT_REACHED" // FR-1.9
             : null;
         if (fail is not null) return Problems.Conflict(fail, $"The student cannot borrow: {fail}.");
 
