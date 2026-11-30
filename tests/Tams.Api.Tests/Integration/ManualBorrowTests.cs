@@ -15,12 +15,15 @@ public class ManualBorrowTests(ApiFixture api)
         return (rig, api.WithToken(login.GetProperty("accessToken").GetString()!), staffId);
     }
 
-    static string Body(KioskRig rig, IEnumerable<Guid> assets, bool roomDown = false, string reason = "Kiosk down", string? paperRef = null) =>
+    static string Body(KioskRig rig, IEnumerable<Guid> assets, bool roomDown = false, string reason = "Kiosk down", string? paperRef = null,
+        string? photo = null) =>
         JsonSerializer.Serialize(new
         {
             studentId = rig.StudentId, assetIds = assets, destinationRoomId = rig.DestinationRoomId, classLengthMinutes = 90,
-            roomStationDown = roomDown, reason, paperRef,
+            roomStationDown = roomDown, reason, paperRef, photo,
         });
+
+    static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 0xFF, 0xD9];
 
     [Fact]
     public async Task Staff_record_a_manual_loan_that_still_needs_the_room_tap()
@@ -41,6 +44,40 @@ public class ManualBorrowTests(ApiFixture api)
         Assert.Equal(JsonValueKind.Null, loan.GetProperty("approvedBy").ValueKind);
         Assert.Equal(rig.StudentId, loan.GetProperty("student").Id());
         Assert.Equal("IN_TRANSIT", await rig.AssetStatus(item.Id));
+    }
+
+    [Fact]
+    public async Task An_optional_photo_proof_is_stored_on_every_loan_and_served()
+    {
+        var (rig, staff, _) = await Setup();
+        await using var _ = await rig.Settings(maxItems: 1, maxActive: 3);
+        var a = await rig.Asset();
+        var b = await rig.Asset();
+
+        var items = (await staff.PostRawAsync("/api/loans/manual", Body(rig, [a.Id, b.Id], photo: Convert.ToBase64String(Jpeg))).Ok(201))
+            .GetProperty("items");
+
+        foreach (var loan in items.EnumerateArray())
+        {
+            Assert.Equal($"/api/loans/{loan.Id()}/photo", loan.GetProperty("photoUrl").GetString());
+            var photo = await staff.GetAsync($"/api/loans/{loan.Id()}/photo").Expect(200);
+            Assert.Equal("image/jpeg", photo.Content.Headers.ContentType!.MediaType);
+            Assert.Equal(Jpeg, await photo.Content.ReadAsByteArrayAsync());
+        }
+        var detail = await staff.GetAsync($"/api/loans/{items[0].Id()}").Ok();
+        var checkout = detail.GetProperty("ledger").EnumerateArray().Single(x => x.GetProperty("event").GetString() == "CHECKOUT");
+        Assert.NotEqual(JsonValueKind.Null, checkout.GetProperty("photoFileId").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_photo_that_is_not_a_jpeg_is_refused_and_nothing_is_lent()
+    {
+        var (rig, staff, _) = await Setup();
+        var item = await rig.Asset();
+
+        await staff.PostRawAsync("/api/loans/manual", Body(rig, [item.Id], photo: Convert.ToBase64String(Seed.Png))).Expect(400, "photo");
+
+        Assert.Equal("IN_STORAGE", await rig.AssetStatus(item.Id));
     }
 
     [Fact]

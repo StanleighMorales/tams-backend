@@ -122,7 +122,7 @@ Proposed LCD text (20 characters per line, 4 lines; hardware to confirm it fits)
 
 - **Problem.** Every loan today is created by the counter kiosk (F1) or an event batch (F5). If the kiosk, the room station, or both are down, nothing can be lent and nothing is tracked. The PRD has no fallback and no staff-created loan.
 - **Decision (decided 2026-11-30, not built).** Staff create the loan from the web: `POST /loans/manual`, Staff role. Full design in `docs/superpowers/specs/2026-11-30-manual-borrow-design.md`.
-  - **Proof.** Staff attestation plus a required reason replaces the instructor approval and the checkout photo. No instructor approval, no photo.
+  - **Proof.** Staff attestation plus a required reason replaces the instructor approval and the checkout photo. No instructor approval. Photo proof is optional (`photo`, base64 JPEG up to 2 MB, stored like a checkout photo; added 2026-11-30).
   - **Room check.** Staff choose per request (`roomStationDown`). When true, custody is `NotRequired` (no transit deadline, no late-arrival anomaly). When false, the normal room tap-in applies.
   - **Liability.** The student is liable. `ApprovedByUserId` stays empty, so no instructor is frozen over an approval they never gave. The creating staff member is stored on the loan (`created_by_user_id`), with the reason and an optional paper slip number.
   - **Rules kept.** Holds, freezes, the active-loan limit, DAMAGED and unavailable items are refused as at the kiosk. No override.

@@ -320,6 +320,10 @@ video,canvas.cam{width:100%;max-width:240px;background:#000;border-radius:8px;di
       <label>Paper slip no.<input id="mbRef" size="10" autocomplete="off"></label>
       <label class="inline"><input type="checkbox" id="mbRoomDown"> Room station is down (skip the room tap)</label>
     </div>
+    <div class="row">
+      <label>Photo proof, optional (JPEG, up to 2 MB)<input id="mbPhoto" type="file" accept="image/jpeg"></label>
+      <label class="inline"><input type="checkbox" id="mbCamPhoto"> or use the kiosk camera frame</label>
+    </div>
     <div class="row"><button id="mbGo" class="primary">Record manual borrow</button><button id="mbReturn">Staff return the last manual loans</button></div>
     <div id="mbRes" class="result" role="status" aria-live="polite">Recorded as the signed-in staff account.</div>
     <div class="hint">No fingerprint, photo or instructor approval; the student is liable. With the room station up the item still needs the room tap (Room reader panel). Items marked DAMAGED are listed so the refusal can be tried.</div>
@@ -810,7 +814,14 @@ async function loadManual() {
   if (a.ok) { const s = $("mbItems"); s.textContent = ""; for (const x of a.data.items) s.add(new Option(`${x.assetCode} ${x.name}${x.condition === "DAMAGED" ? " (DAMAGED)" : ""}`, x.id)); }
   if (r.ok) { const s = $("mbRoom"), cur = s.value; s.textContent = ""; for (const x of r.data.items.filter(x => !x.isStorage)) s.add(new Option(`${x.code} ${x.name}`, x.id)); if (cur) s.value = cur; }
 }
-/** o overrides the form: {studentNo, assetIds, roomId, minutes, roomDown, reason, paperRef} */
+const toBase64 = async blob => { const b = new Uint8Array(await blob.arrayBuffer()); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+/** The optional photo proof: o.photo (true = camera frame, false = none), else the form's file or camera box. */
+async function manualPhoto(o) {
+  const blob = o.photo === true || (o.photo === undefined && $("mbCamPhoto").checked) ? await capture()
+    : o.photo === undefined ? $("mbPhoto").files[0] : null;
+  return blob ? toBase64(blob) : null;
+}
+/** o overrides the form: {studentNo, assetIds, roomId, minutes, roomDown, reason, paperRef, photo} */
 async function manualBorrow(o = {}) {
   if (!await needStaff()) return { ok: false, status: 0, data: { code: "NO_STAFF_LOGIN" } };
   const st = await studentByNo(o.studentNo || $("mbStudent").value.trim());
@@ -820,11 +831,12 @@ async function manualBorrow(o = {}) {
     roomStationDown: o.roomDown ?? $("mbRoomDown").checked,
     reason: o.reason ?? ($("mbReason").value === "Other" ? $("mbOther").value : $("mbReason").value),
     paperRef: o.paperRef ?? ($("mbRef").value.trim() || null),
+    photo: await manualPhoto(o),
   };
   const r = await api("POST", "/loans/manual", { actor: "staff", body });
   $("mbRes").className = "result " + (r.ok ? "ok" : "bad");
   $("mbRes").textContent = r.ok
-    ? `Recorded ${r.data.items.map(l => `${l.loanNo} ${l.asset.assetCode} (${l.custodyState})`).join(", ")} by ${r.data.items[0].createdBy.fullName}`
+    ? `Recorded ${r.data.items.map(l => `${l.loanNo} ${l.asset.assetCode} (${l.custodyState})`).join(", ")} by ${r.data.items[0].createdBy.fullName}${r.data.items[0].photoUrl ? ", with photo proof" : ""}`
     : `Refused: ${r.status} ${(r.data && r.data.code) || ""}${r.data && r.data.errors ? " " + JSON.stringify(r.data.errors) : ""}`;
   if (r.ok) M.last = r.data.items;
   refreshLoansSoon(); loadManual();
@@ -1033,35 +1045,37 @@ const SCEN = [
   ["Manual borrow: kiosk down, room check-in, staff return", async () => {
     if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
     const r = await manualBorrow({ studentNo: "2024-0002", assetIds: [await assetIdByCode("LT-001")], roomId: await roomIdByCode("LAB-101"),
-      roomDown: false, reason: "Kiosk down", paperRef: "SIM-1" });
+      roomDown: false, reason: "Kiosk down", paperRef: "SIM-1", photo: false });
     if (!r.ok) return { status: "REFUSED", failureCode: r.data && r.data.code };
     await roomTap("E2000017221101441890");   // ROOM-101 is in LAB-101
     const d = await api("GET", `/loans/${r.data.items[0].id}`, { actor: "staff" });
     await staffReturn(r.data.items);
     return { status: r.data.items[0].type, custody: d.ok && d.data.loan.custodyState, failureCode: null };
   }, r => r.status === "MANUAL" && r.custody === "VERIFIED"],
-  ["Manual borrow: kiosk and room reader down, staff return", async () => {
+  ["Manual borrow: kiosk and room reader down, photo proof, staff return", async () => {
     if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
     const r = await manualBorrow({ studentNo: "2024-0002", assetIds: [await assetIdByCode("LT-002")], roomId: await roomIdByCode("LAB-102"),
-      roomDown: true, reason: "Both down", paperRef: null });
+      roomDown: true, reason: "Both down", paperRef: null, photo: true });
     if (!r.ok) return { status: "REFUSED", failureCode: r.data && r.data.code };
+    const l = r.data.items[0];
+    const p = l.photoUrl ? await fetch(l.photoUrl, { headers: { Authorization: "Bearer " + actors.staff.token } }) : null;
     await staffReturn(r.data.items);
-    return { status: r.data.items[0].type, custody: r.data.items[0].custodyState, failureCode: null };
-  }, r => r.status === "MANUAL" && r.custody === "NOT_REQUIRED"],
+    return { status: l.type, custody: l.custodyState, photo: !!p && p.ok && p.headers.get("content-type") === "image/jpeg", failureCode: null };
+  }, r => r.status === "MANUAL" && r.custody === "NOT_REQUIRED" && r.photo],
   ["Denied: manual borrow of an item already out", async () => {
     if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
     const item = await assetIdByCode("LT-002"), room = await roomIdByCode("LAB-101");
-    const first = await manualBorrow({ studentNo: "2024-0002", assetIds: [item], roomId: room, roomDown: false, reason: "Kiosk down", paperRef: null });
+    const first = await manualBorrow({ studentNo: "2024-0002", assetIds: [item], roomId: room, roomDown: false, reason: "Kiosk down", paperRef: null, photo: false });
     if (!first.ok) return { status: "REFUSED", failureCode: first.data && first.data.code };
     try {
-      const second = await manualBorrow({ studentNo: "2024-0003", assetIds: [item], roomId: room, roomDown: false, reason: "Kiosk down", paperRef: null });
+      const second = await manualBorrow({ studentNo: "2024-0003", assetIds: [item], roomId: room, roomDown: false, reason: "Kiosk down", paperRef: null, photo: false });
       return { status: second.status, failureCode: second.data && second.data.code };
     } finally { await staffReturn(first.data.items); }
   }, r => r.failureCode === "ASSET_NOT_AVAILABLE"],
   ["Denied: manual borrow without a reason", async () => {
     if (!await needStaff()) return { status: "NO_STAFF_LOGIN" };
     const r = await manualBorrow({ studentNo: "2024-0002", assetIds: [await assetIdByCode("LT-001")], roomId: await roomIdByCode("LAB-101"),
-      roomDown: false, reason: " ", paperRef: null });
+      roomDown: false, reason: " ", paperRef: null, photo: false });
     if (r.ok) await staffReturn(r.data.items);
     return { status: r.status, failureCode: r.data && (r.data.code || (r.data.errors && Object.keys(r.data.errors).join(","))) };
   }, r => r.status === 400],

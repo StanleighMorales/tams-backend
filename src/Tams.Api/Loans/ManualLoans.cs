@@ -15,8 +15,10 @@ namespace Tams.Api.Loans;
 /// <param name="RoomStationDown">True when the destination room's station cannot verify the item: custody is not required.</param>
 /// <param name="Reason">Why the kiosk was bypassed (required, up to 200 characters).</param>
 /// <param name="PaperRef">Paper slip number, if one was filled in (up to 40 characters).</param>
+/// <param name="Photo">Optional photo proof (the slip, or the student with the item): base64 of a JPEG up to 2 MB. Stored like a
+/// kiosk checkout photo, shared by every loan of the request.</param>
 public sealed record ManualLoanRequest(Guid? StudentId, Guid[]? AssetIds, Guid? DestinationRoomId, short? ClassLengthMinutes,
-    bool RoomStationDown, string? Reason, string? PaperRef);
+    bool RoomStationDown, string? Reason, string? PaperRef, string? Photo = null);
 
 /// <summary>
 /// E13: staff record a loan from the web when the counter kiosk, the room station, or both are down. Staff attestation and a
@@ -25,8 +27,10 @@ public sealed record ManualLoanRequest(Guid? StudentId, Guid[]? AssetIds, Guid? 
 /// </summary>
 public static class ManualLoans
 {
+    const int MaxPhotoBytes = 2 * 1024 * 1024; // the kiosk photo limit
+
     public static async Task<IResult> Create(ManualLoanRequest req, HttpContext http, TamsDbContext db, ISettings settings,
-        IHubContext<LiveHub> hub, CancellationToken ct)
+        IConfiguration cfg, IHubContext<LiveHub> hub, CancellationToken ct)
     {
         var reason = req.Reason?.Trim();
         var paperRef = string.IsNullOrWhiteSpace(req.PaperRef) ? null : req.PaperRef.Trim();
@@ -37,6 +41,13 @@ public static class ManualLoans
         if (req.ClassLengthMinutes is not (>= 90 and <= 180)) errors["classLengthMinutes"] = ["Required: 90 to 180."];
         if (string.IsNullOrEmpty(reason) || reason.Length > 200) errors["reason"] = ["Required, up to 200 characters."];
         if (paperRef is { Length: > 40 }) errors["paperRef"] = ["Up to 40 characters."];
+        byte[]? photo = null;
+        if (!string.IsNullOrWhiteSpace(req.Photo))
+        {
+            var buf = new byte[MaxPhotoBytes];
+            if (Convert.TryFromBase64String(req.Photo, buf, out var n) && MediaStore.IsJpeg(buf[..n])) photo = buf[..n];
+            else errors["photo"] = ["Optional: base64 of a JPEG up to 2 MB."];
+        }
         var room = req.DestinationRoomId is not Guid rid ? null : await db.Rooms.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == rid && r.DeletedAt == null && r.Status == RecordStatus.Active && !r.IsStorage, ct);
         if (room is null) errors["destinationRoomId"] = ["Required: an active room that is not the counter."];
@@ -83,10 +94,12 @@ public static class ManualLoans
                     new Dictionary<string, object?> { ["assetId"] = id });
         }
 
+        // Saved only once every check passed, so a refused request leaves no file behind.
+        var media = photo is null ? null : await MediaStore.SaveAsync(db, cfg, MediaKind.CheckoutPhoto, "checkout", photo, "image/jpeg", "jpg", ct);
         var session = new CheckoutSession
         {
             Id = Guid.NewGuid(), StationId = station.Id, Type = SessionType.Manual, Status = SessionStatus.Completed,
-            StudentId = student.Id, DestinationRoomId = room!.Id, ClassLengthMinutes = req.ClassLengthMinutes,
+            StudentId = student.Id, DestinationRoomId = room!.Id, ClassLengthMinutes = req.ClassLengthMinutes, PhotoFileId = media?.Id,
             CreatedAt = now, ExpiresAt = now, CompletedAt = now,
         };
         db.CheckoutSessions.Add(session);
@@ -100,7 +113,7 @@ public static class ManualLoans
             var loan = new Loan
             {
                 Id = Guid.NewGuid(), LoanNo = await NextLoanNoAsync(db, now, ct), Type = LoanType.Manual, AssetId = asset.Id,
-                StudentId = student.Id, SessionId = session.Id, CheckoutStationId = station.Id, DestinationRoomId = room.Id,
+                StudentId = student.Id, SessionId = session.Id, CheckoutStationId = station.Id, DestinationRoomId = room.Id, PhotoFileId = media?.Id,
                 Status = LoanStatus.Active,
                 CustodyState = req.RoomStationDown ? CustodyState.NotRequired : CustodyState.AwaitingArrival,
                 CheckedOutAt = now, TransitDeadlineAt = req.RoomStationDown ? null : now.AddMinutes(transit),
@@ -116,7 +129,7 @@ public static class ManualLoans
             LoanRules.Ledger(db, LedgerEvent.Checkout, loan, now, station.Id, actor,
                 new { sessionId = session.Id, manual = true, reason, paperRef, req.RoomStationDown, loan.DestinationRoomId, loan.DueAt });
             LoanRules.Audit(db, "MANUAL_LOAN_CREATED", "loan", loan.Id,
-                new { loan.LoanNo, assetId = asset.Id, studentId = student.Id, reason, paperRef, req.RoomStationDown },
+                new { loan.LoanNo, assetId = asset.Id, studentId = student.Id, reason, paperRef, req.RoomStationDown, photoFileId = media?.Id },
                 actor, ip: http.Connection.RemoteIpAddress?.ToString());
             await db.SaveChangesAsync(ct); // saved per loan so the next loan number sees this one
             loans.Add((loan, asset, from));

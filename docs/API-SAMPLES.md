@@ -83,7 +83,7 @@ Filters on the list: `status`, `roomId`, `approvedBy=me`. One list item, which i
 - `status`: `ACTIVE`, `OVERDUE`, `RETURNED`, `MISSING`, `CANCELLED`.
 - `custodyState`: `AWAITING_ARRIVAL`, `VERIFIED`, `ANOMALY`, `NOT_REQUIRED`. `AWAITING_ARRIVAL` to `VERIFIED` is the room check-in.
 - Event loans have `type: "EVENT"`, `student: null`, and `coordinator` and `event` filled. `borrower` is filled once staff record who took the item.
-- Manual loans (E13) have `type: "MANUAL"`, `approvedBy: null`, `photoUrl: null`, and `createdBy` (`{ id, fullName }`),
+- Manual loans (E13) have `type: "MANUAL"`, `approvedBy: null`, `photoUrl` only when staff attached a photo, and `createdBy` (`{ id, fullName }`),
   `manualReason` and `manualRef` filled. Instructors do not see them (no approver). Filter with `type=MANUAL`.
 - `GET /api/loans/{id}` is `{ "loan": {...}, "approval": {...}, "ledger": [...] }`. `approval` is
   `{ id, instructor, decision, destinationRoomId, classLengthMinutes, requestedAt, decidedAt, decidedDevice }`; `ledger` is the
@@ -102,13 +102,18 @@ approval; the student is liable and the staff member is recorded.
   "classLengthMinutes": 90,
   "roomStationDown": false,
   "reason": "Kiosk down",
-  "paperRef": "SLIP-0042"
+  "paperRef": "SLIP-0042",
+  "photo": "/9j/4AAQSkZJRgABAQ..."
 }
 ```
 
 `201` is `{ "items": [ <loan>, ... ] }`, one loan per item in the list shape above, all or nothing.
 
 - `reason` is required (up to 200 characters), `paperRef` optional (up to 40). `classLengthMinutes` 90 to 180.
+- `photo` is optional photo proof (the signed slip, or the student with the item): base64 of a JPEG up to 2 MB, no
+  `data:` prefix. Anything else is `400` on `photo`. Every loan of the request shares it: `photoUrl` is set and
+  `GET /api/loans/{id}/photo` serves it, as for kiosk loans. Without it `photoUrl` is `null`. It is stored as a checkout
+  photo, so the retention purge removes it too.
 - `roomStationDown: false`: the normal room tap applies (`AWAITING_ARRIVAL`, asset `IN_TRANSIT`).
   `true`: `custodyState: "NOT_REQUIRED"`, no `transitDeadlineAt`, asset `IN_ROOM_VERIFIED` in the destination room.
 - Refusals are `409` problems with the kiosk codes: `STUDENT_INACTIVE`, `STUDENT_BLOCKED`, `STUDENT_ON_HOLD`,

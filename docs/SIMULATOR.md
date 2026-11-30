@@ -104,7 +104,8 @@ in storage and the LCD reads "Removed <code>"; with no items left, X ends the se
 
 **Manual borrow (E13).** For when the kiosk, the room reader, or both are down. In the Admin and loans panel open "Manual borrow" (staff
 login): pick a student no., one or more items in storage (Ctrl-click), the room, class length, a reason and an optional paper slip no.,
-then "Record manual borrow" (`POST /loans/manual`). Choosing "Room reader down" or "Both down" ticks "Room station is down", which makes
+then "Record manual borrow" (`POST /loans/manual`). Photo proof is optional: pick a JPEG, or tick "use the kiosk camera frame"
+(the webcam or the generated test frame); the result line then says "with photo proof" and the loan detail has a `photoUrl`. Choosing "Room reader down" or "Both down" ticks "Room station is down", which makes
 the loan `NOT_REQUIRED` (no room tap); unticked, the loan is `AWAITING_ARRIVAL` and "Tap tag at room door" checks it in as usual. The
 result line shows the loan numbers and the staff member recorded as `createdBy`; a refusal shows the code (`ASSET_DAMAGED`,
 `ASSET_NOT_AVAILABLE`, `LOAN_LIMIT_REACHED`, `STUDENT_ON_HOLD`, `VALIDATION_FAILED` ...). "Staff return the last manual loans" closes
@@ -147,7 +148,8 @@ item not on loan, wrong-room scan, plus four added for the firmware work:
 - **Wi-Fi drop** (waits about a minute): sends a heartbeat, turns Wi-Fi off, waits for `GET /stations/health` to say Offline, turns
   Wi-Fi back on, and expects Online after the next heartbeat.
 - **Manual borrow (E13), four scenarios, all as staff on the web:** kiosk down (LT-001 to LAB-101, room tap at `ROOM-101`, expects
-  `VERIFIED`, then staff return); kiosk and room reader down (LT-002 to LAB-102, expects `NOT_REQUIRED`, staff return); denied, item
+  `VERIFIED`, then staff return); kiosk and room reader down with photo proof (LT-002 to LAB-102, expects `NOT_REQUIRED` and a
+JPEG at `photoUrl`, staff return); denied, item
   already out (LT-002 lent to 2024-0002, then asked for 2024-0003, expects `ASSET_NOT_AVAILABLE`); denied, blank reason (expects 400).
   They use 2024-0002 and 2024-0003 and return what they lend.
 
