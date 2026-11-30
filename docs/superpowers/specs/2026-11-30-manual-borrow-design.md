@@ -27,7 +27,8 @@ Request: `studentId`, `assetIds[]`, `destinationRoomId`, `classLengthMinutes`, `
 Behaviour, in one transaction:
 
 - One loan per item, same due-time rules as the kiosk (`CreateLoanAsync` in `KioskEndpoints.cs`): class length plus grace.
-- Asset moves to `InTransit` normally; with `roomStationDown` it goes straight to its in-use state (confirm the exact status in the plan by reading how event loans with `NotRequired` custody set it).
+- Asset moves to `InTransit` normally; with `roomStationDown` it becomes `InRoomVerified` in the destination room, as event loans without a venue station do.
+- The limit is the active-loan cap only (`max_active_loans_per_student`); `max_items_per_transaction` is a kiosk setting and does not apply.
 - Ledger row `Checkout` per loan: actor is the staff member, details include `manual: true` and the reason.
 - Audit entry `MANUAL_LOAN_CREATED`.
 - Emits the usual `loan.created` and `asset.statusChanged` live events and updates room occupancy.
@@ -38,7 +39,7 @@ Errors reuse the kiosk error codes (`ASSET_NOT_AVAILABLE`, the DAMAGED code, hol
 
 - `LoanType.Manual`. `ck_loans_standard_photo` only constrains `STANDARD`, so no photo is needed.
 - New `loans` columns: `created_by_user_id`, `manual_reason`, `manual_ref`.
-- `SessionId` and `CheckoutStationId` are non-null today. Add a built-in "Manual desk" station and one completed `Manual` session per request instead of making them nullable. Verify there are no foreign-key surprises before writing the migration.
+- `SessionId` and `CheckoutStationId` are non-null foreign keys. Each request writes one COMPLETED `MANUAL` session on the active counter kiosk station (oldest), so no fake station shows in station health or offline notices.
 
 ## Testing
 

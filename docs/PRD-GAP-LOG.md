@@ -127,9 +127,9 @@ Proposed LCD text (20 characters per line, 4 lines; hardware to confirm it fits)
   - **Liability.** The student is liable. `ApprovedByUserId` stays empty, so no instructor is frozen over an approval they never gave. The creating staff member is stored on the loan (`created_by_user_id`), with the reason and an optional paper slip number.
   - **Rules kept.** Holds, freezes, the active-loan limit, DAMAGED and unavailable items are refused as at the kiosk. No override.
   - **Return.** Existing `POST /loans/{id}/return`.
-- **Action.** New `LoanType.Manual`; new loan columns `created_by_user_id`, `manual_reason`, `manual_ref`; a built-in "Manual desk" station and one completed Manual session per request; ledger `Checkout` row and `MANUAL_LOAN_CREATED` audit entry naming the staff member. Tell web about the Manual borrow screen and the Manual badge and filter on the loans list.
+- **Action.** New `LoanType.Manual`; new loan columns `created_by_user_id`, `manual_reason`, `manual_ref`; one completed Manual session per request on the active counter kiosk station (no fake station, so nothing shows in station health or offline notices); ledger `Checkout` row and `MANUAL_LOAN_CREATED` audit entry naming the staff member. Tell web about the Manual borrow screen and the Manual badge and filter on the loans list.
 - **PRD change.** Add a manual borrow flow (new F-number or an F1 fallback), a `MANUAL` loan type to §7.2, `created_by_user_id`, `manual_reason` and `manual_ref` to the loans table in §7.3, and `POST /loans/manual` to §6.3.
-- **Status.** decided; not built.
+- **Status.** built (`feat/manual-borrow`, not merged), see `docs/API-SAMPLES.md`; PRD wording to add; web screen not done.
 
 ---
 
@@ -150,7 +150,7 @@ Proposed LCD text (20 characters per line, 4 lines; hardware to confirm it fits)
 | 11 | Loan events reach the approving instructor: `loan.created` and `asset.statusChanged` also go to the instructor's `user:{id}` group (event coordinator for event loans), so My Loans updates on a room check-in. Response samples for the mobile app | §6.4 | built (E10, merged PR #43, TAMS-135 Done), see docs/API-SAMPLES.md; PRD §6.4 table updated 2026-11-27 |
 | 12 | Scan tag: staff press Scan tag on the asset form and the idle counter kiosk reads the next tag tapped, so the UID is not typed. Nothing is saved by the scan | F9, F1 step 1, §6.2 | built (E11, merged PR #38, TAMS-136 Done), see docs/ASSET-TAG-SCAN.md; PRD wording to change; web button and kiosk firmware `kind` not done |
 | 13 | Scenario test data for the dev database (about 50 assets, 28 students, 29 loans in every state, events, audits). Not a PRD item: a test aid | none | built (E12, merged PR #41 and #42, TAMS-137 Done), see docs/TEST-DATA.md 14a and docs/SIMULATOR.md |
-| 14 | Manual borrow: staff create a loan from the web when the kiosk or room station is down. New `MANUAL` loan type and `POST /loans/manual` | F1, F5, §6.3, §7.2, §7.3 | decided (E13), see Part 1c; not built; PRD wording to add |
+| 14 | Manual borrow: staff create a loan from the web when the kiosk or room station is down. New `MANUAL` loan type and `POST /loans/manual` | F1, F5, §6.3, §7.2, §7.3 | built (E13), see Part 1c and docs/API-SAMPLES.md; PRD wording to add; web screen not done |
 
 ## New tasks from this log
 
