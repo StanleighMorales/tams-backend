@@ -87,7 +87,7 @@ public static class KioskEndpoints
         SessionType? requested = null;
         if (req.Type is not null)
         {
-            if (!Support.TryParse<SessionType>(req.Type, out var t) || t == SessionType.Enrollment)
+            if (!Support.TryParse<SessionType>(req.Type, out var t) || t is SessionType.Enrollment or SessionType.Manual)
                 return Invalid("type", "Must be CHECKOUT, RETURN, EVENT_BATCH or EVENT_RETURN.");
             requested = t;
         }
@@ -671,7 +671,7 @@ public static class KioskEndpoints
 
     // ---------------------------------------------------------------- helpers
 
-    static object LoanCreated(Loan loan, Asset asset) => new
+    internal static object LoanCreated(Loan loan, Asset asset) => new
     {
         loanId = loan.Id, loan.LoanNo, type = Support.Label(loan.Type), assetId = asset.Id, asset.AssetCode, assetName = asset.Name,
         loan.StudentId, loan.ApprovedByUserId, loan.CoordinatorUserId, loan.EventId, loan.DestinationRoomId,

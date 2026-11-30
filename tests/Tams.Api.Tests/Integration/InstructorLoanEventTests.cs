@@ -27,6 +27,20 @@ public class InstructorLoanEventTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task The_instructor_hears_an_approved_request_wait_for_confirm_then_complete()
+    {
+        var rig = await KioskRig.Create(api);
+        var asset = await rig.Asset();
+        api.Hub.Clear();
+        await rig.Checkout(asset.RfidTag);
+
+        var me = LiveHub.UserGroup(rig.InstructorId);
+        Assert.Equal([me], api.Hub.GroupsReceiving("approval.statusChanged", "\"status\":\"AWAITING_CONFIRM\""));
+        Assert.Equal([me], api.Hub.GroupsReceiving("approval.statusChanged", "\"status\":\"COMPLETED\""));
+        Assert.Contains(me, api.Hub.GroupsReceiving("approval.statusChanged", asset.Id.ToString()));
+    }
+
+    [Fact]
     public async Task A_room_check_in_reaches_the_instructor_who_approved_the_loan_and_nobody_else()
     {
         var rig = await KioskRig.Create(api);

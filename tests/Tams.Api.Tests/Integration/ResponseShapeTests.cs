@@ -17,7 +17,7 @@ public class ResponseShapeTests(ApiFixture api)
 
     static readonly string[] LoanFields =
     [
-        "id", "loanNo", "type", "status", "custodyState", "asset", "student", "approvedBy", "coordinator", "event", "destinationRoom",
+        "id", "loanNo", "type", "status", "custodyState", "asset", "student", "approvedBy", "coordinator", "createdBy", "manualReason", "manualRef", "event", "destinationRoom",
         "checkedOutAt", "transitDeadlineAt", "verifiedAt", "classLengthMinutes", "classEndsAt", "graceMinutes", "dueAt", "overdueAt",
         "missingAt", "returnedAt", "borrower", "returnedBy", "photoUrl", "lateArrivalWarningNo", "notes",
     ];

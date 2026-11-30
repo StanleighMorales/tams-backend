@@ -70,7 +70,7 @@ Filters on the list: `status`, `roomId`, `approvedBy=me`. One list item, which i
   "asset": { "id": "de6d1704-...", "assetCode": "KT-533E2BF7", "name": "Laptop 533E2BF7", "status": "IN_TRANSIT" },
   "student": { "id": "3a34a2b4-...", "studentNo": "SC758F5EB", "fullName": "First Last", "sectionCode": "BSCS-5455D29E" },
   "approvedBy": { "id": "e989abbf-...", "fullName": "Test CBBC6196" },
-  "coordinator": null, "event": null,
+  "coordinator": null, "createdBy": null, "manualReason": null, "manualRef": null, "event": null,
   "destinationRoom": { "id": "7d8f6433-...", "code": "R-7B66B7CE", "name": "Room 7B66B7CE" },
   "checkedOutAt": "2026-11-27T01:49:30.068801+00:00", "transitDeadlineAt": "2026-11-27T01:59:30.068801+00:00",
   "verifiedAt": null, "classLengthMinutes": 90, "classEndsAt": "2026-11-27T03:19:30.068801+00:00", "graceMinutes": 15,
@@ -83,9 +83,43 @@ Filters on the list: `status`, `roomId`, `approvedBy=me`. One list item, which i
 - `status`: `ACTIVE`, `OVERDUE`, `RETURNED`, `MISSING`, `CANCELLED`.
 - `custodyState`: `AWAITING_ARRIVAL`, `VERIFIED`, `ANOMALY`, `NOT_REQUIRED`. `AWAITING_ARRIVAL` to `VERIFIED` is the room check-in.
 - Event loans have `type: "EVENT"`, `student: null`, and `coordinator` and `event` filled. `borrower` is filled once staff record who took the item.
+- Manual loans (E13) have `type: "MANUAL"`, `approvedBy: null`, `photoUrl` only when staff attached a photo, and `createdBy` (`{ id, fullName }`),
+  `manualReason` and `manualRef` filled. Instructors do not see them (no approver). Filter with `type=MANUAL`.
 - `GET /api/loans/{id}` is `{ "loan": {...}, "approval": {...}, "ledger": [...] }`. `approval` is
   `{ id, instructor, decision, destinationRoomId, classLengthMinutes, requestedAt, decidedAt, decidedDevice }`; `ledger` is the
   append-only history of the loan.
+
+## Manual borrow (E13): `POST /api/loans/manual`
+
+ADMIN and TECH_STAFF. For when the counter kiosk, the room station, or both are down. No fingerprint, photo or instructor
+approval; the student is liable and the staff member is recorded.
+
+```json
+{
+  "studentId": "3a34a2b4-...",
+  "assetIds": ["de6d1704-...", "1f2e3d4c-..."],
+  "destinationRoomId": "7d8f6433-...",
+  "classLengthMinutes": 90,
+  "roomStationDown": false,
+  "reason": "Kiosk down",
+  "paperRef": "SLIP-0042",
+  "photo": "/9j/4AAQSkZJRgABAQ..."
+}
+```
+
+`201` is `{ "items": [ <loan>, ... ] }`, one loan per item in the list shape above, all or nothing.
+
+- `reason` is required (up to 200 characters), `paperRef` optional (up to 40). `classLengthMinutes` 90 to 180.
+- `photo` is optional photo proof (the signed slip, or the student with the item): base64 of a JPEG up to 2 MB, no
+  `data:` prefix. Anything else is `400` on `photo`. Every loan of the request shares it: `photoUrl` is set and
+  `GET /api/loans/{id}/photo` serves it, as for kiosk loans. Without it `photoUrl` is `null`. It is stored as a checkout
+  photo, so the retention purge removes it too.
+- `roomStationDown: false`: the normal room tap applies (`AWAITING_ARRIVAL`, asset `IN_TRANSIT`).
+  `true`: `custodyState: "NOT_REQUIRED"`, no `transitDeadlineAt`, asset `IN_ROOM_VERIFIED` in the destination room.
+- Refusals are `409` problems with the kiosk codes: `STUDENT_INACTIVE`, `STUDENT_BLOCKED`, `STUDENT_ON_HOLD`,
+  `LOAN_LIMIT_REACHED` (active loans plus these items over `max_active_loans_per_student`), `ASSET_NOT_FOUND`,
+  `ASSET_NOT_BORROWABLE`, `ASSET_DAMAGED`, `ASSET_NOT_AVAILABLE` (item refusals carry `assetId`), and `NO_COUNTER_STATION`.
+- Return with the usual `POST /api/loans/{id}/return`.
 
 ## Notifications: `GET /api/notifications?unread=true`
 
@@ -162,4 +196,21 @@ CUSTODIAN also join `staff`. See PRD 6.4 for the payloads.
   `anomaly.raised`, `anomaly.resolved` and `loan.overdue`.
 - **Also `loan.created` and `asset.statusChanged` for loans they approved** (an event coordinator gets them for their event
   loans). So a room check-in (`IN_TRANSIT` to `IN_ROOM_VERIFIED`) shows up in My Loans without a reload.
+- **`approval.statusChanged`** follows a request the instructor was asked about, before and after the loan exists. It
+  arrives on approve (`AWAITING_CONFIRM`, the student still has to press Confirm) and when the session ends: `COMPLETED`
+  (`loans` lists the new loans, `custodyState` `AWAITING_ARRIVAL` while the item is in transit; later changes come
+  as `asset.statusChanged`), `DECLINED`, `CANCELLED`, `EXPIRED` or `FAILED`
+  (`failureCode` says why).
+
+  ```json
+  {
+    "sessionId": "60c5271c-...", "status": "COMPLETED", "failureCode": null,
+    "student": { "id": "3a34a2b4-...", "studentNo": "SC758F5EB", "fullName": "First Last" },
+    "items": [{ "id": "de6d1704-...", "assetCode": "KT-533E2BF7", "name": "Laptop 533E2BF7" }],
+    "destinationRoom": { "id": "fc6034fa-...", "code": "LAB-101", "name": "Computer Lab 1" },
+    "classLengthMinutes": 90, "expiresAt": "...", "completedAt": "...",
+    "loans": [{ "id": "...", "loanNo": "L-2026-000123", "assetId": "de6d1704-...", "status": "ACTIVE",
+                "custodyState": "AWAITING_ARRIVAL", "dueAt": "..." }]
+  }
+  ```
 - `asset.statusChanged` for an item that is not on a loan (a counter tap before the loan exists, an undo) goes to `staff` only.

@@ -38,6 +38,7 @@ public static class LoanEndpoints
         loans.MapPut("{id:guid}/room", ChangeRoom).RequireRoles(Staff);
         loans.MapPost("{id:guid}/return", StaffReturn).RequireRoles(Staff);
         loans.MapPost("{id:guid}/void", Void).RequireRoles(Staff);
+        loans.MapPost("manual", ManualLoans.Create).RequireRoles(Staff);
 
         var anomalies = app.MapGroup("/anomalies").WithTags("Anomalies");
         anomalies.MapGet("", ListAnomalies).RequireRoles(Readers);
@@ -75,7 +76,7 @@ public static class LoanEndpoints
         if (type is not null)
         {
             if (Support.TryParse<LoanType>(type, out var t)) query = query.Where(l => l.Type == t);
-            else errors["type"] = ["STANDARD or EVENT."];
+            else errors["type"] = ["STANDARD, EVENT or MANUAL."];
         }
         if (approvedBy is not null)
         {
@@ -168,7 +169,7 @@ public static class LoanEndpoints
             where studentIds.Contains(s.Id)
             join sec in db.Sections on s.SectionId equals sec.Id
             select new { s.Id, s.StudentNo, FullName = s.FirstName + " " + s.LastName, SectionCode = sec.Code }).ToDictionaryAsync(s => s.Id, ct);
-        var userIds = loans.SelectMany(l => new[] { l.ApprovedByUserId, l.CoordinatorUserId }).OfType<Guid>().Distinct().ToList();
+        var userIds = loans.SelectMany(l => new[] { l.ApprovedByUserId, l.CoordinatorUserId, l.CreatedByUserId }).OfType<Guid>().Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id))
             .Select(u => new { u.Id, FullName = u.FirstName + " " + u.LastName }).ToDictionaryAsync(u => u.Id, ct);
         var roomIds = loans.Select(l => l.DestinationRoomId).OfType<Guid>().Distinct().ToList();
@@ -188,6 +189,8 @@ public static class LoanEndpoints
             student = l.StudentId is Guid sid && students.TryGetValue(sid, out var s) ? s : null,
             approvedBy = l.ApprovedByUserId is Guid ab && users.TryGetValue(ab, out var u1) ? u1 : null,
             coordinator = l.CoordinatorUserId is Guid co && users.TryGetValue(co, out var u2) ? u2 : null,
+            createdBy = l.CreatedByUserId is Guid cb && users.TryGetValue(cb, out var u3) ? u3 : null,
+            l.ManualReason, l.ManualRef,
             @event = l.EventId is Guid ev && events.TryGetValue(ev, out var e) ? e : null,
             destinationRoom = l.DestinationRoomId is Guid rid && rooms.TryGetValue(rid, out var r) ? r : null,
             l.CheckedOutAt, l.TransitDeadlineAt, l.VerifiedAt, l.ClassLengthMinutes, l.ClassEndsAt, l.GraceMinutes, l.DueAt,

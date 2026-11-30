@@ -91,6 +91,10 @@ public class Loan
     public Guid? ReturnedByStudentId { get; set; }
     public Guid? ReturnStationId { get; set; }
     public string? Notes { get; set; }
+    // E13 manual borrow: the staff member who recorded it, why the kiosk was bypassed, and the paper slip number if any.
+    public Guid? CreatedByUserId { get; set; }
+    [MaxLength(200)] public string? ManualReason { get; set; }
+    [MaxLength(40)] public string? ManualRef { get; set; }
 }
 
 [Table("room_scans")]
