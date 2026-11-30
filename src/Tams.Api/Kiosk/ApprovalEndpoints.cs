@@ -139,8 +139,10 @@ public static class ApprovalEndpoints
         // F1 step 8. The due time shown is an estimate; the loan takes it from the moment Confirm is pressed.
         s.LcdLines = LcdJson.Write(Short(student), assets.Count == 1 ? ItemLine(assets[0]) : Several(assets), $"To: {(room.Name.Length <= 16 ? room.Name : room.Code)}",
             $"Due {LocalTime.Clock(now.AddMinutes(minutes + grace))} OK/X");
+        outbox.User(me, "approval.statusChanged", await ApprovalStatusAsync(db, s, ct));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        await outbox.FlushAsync(hub);
         return Results.Ok(new { sessionId = s.Id, decision = "APPROVED", destinationRoomId = room.Id, classLengthMinutes = minutes, decidedAt = now });
     }
 

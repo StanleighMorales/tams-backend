@@ -196,4 +196,21 @@ CUSTODIAN also join `staff`. See PRD 6.4 for the payloads.
   `anomaly.raised`, `anomaly.resolved` and `loan.overdue`.
 - **Also `loan.created` and `asset.statusChanged` for loans they approved** (an event coordinator gets them for their event
   loans). So a room check-in (`IN_TRANSIT` to `IN_ROOM_VERIFIED`) shows up in My Loans without a reload.
+- **`approval.statusChanged`** follows a request the instructor was asked about, before and after the loan exists. It
+  arrives on approve (`AWAITING_CONFIRM`, the student still has to press Confirm) and when the session ends: `COMPLETED`
+  (`loans` lists the new loans, `custodyState` `AWAITING_ARRIVAL` while the item is in transit; later changes come
+  as `asset.statusChanged`), `DECLINED`, `CANCELLED`, `EXPIRED` or `FAILED`
+  (`failureCode` says why).
+
+  ```json
+  {
+    "sessionId": "60c5271c-...", "status": "COMPLETED", "failureCode": null,
+    "student": { "id": "3a34a2b4-...", "studentNo": "SC758F5EB", "fullName": "First Last" },
+    "items": [{ "id": "de6d1704-...", "assetCode": "KT-533E2BF7", "name": "Laptop 533E2BF7" }],
+    "destinationRoom": { "id": "fc6034fa-...", "code": "LAB-101", "name": "Computer Lab 1" },
+    "classLengthMinutes": 90, "expiresAt": "...", "completedAt": "...",
+    "loans": [{ "id": "...", "loanNo": "L-2026-000123", "assetId": "de6d1704-...", "status": "ACTIVE",
+                "custodyState": "AWAITING_ARRIVAL", "dueAt": "..." }]
+  }
+  ```
 - `asset.statusChanged` for an item that is not on a loan (a counter tap before the loan exists, an undo) goes to `staff` only.
