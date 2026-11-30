@@ -55,8 +55,30 @@ static class KioskSessions
             }
         }
 
-        var pending = await db.Approvals.FirstOrDefaultAsync(a => a.SessionId == s.Id && a.Decision == ApprovalDecision.Pending, ct);
-        if (pending is not null) pending.Decision = ApprovalDecision.Expired;
+        var approval = await db.Approvals.FirstOrDefaultAsync(a => a.SessionId == s.Id, ct);
+        if (approval?.Decision == ApprovalDecision.Pending) approval.Decision = ApprovalDecision.Expired;
+        // The instructor was asked, so they hear how it ended: borrowed (with the loans), declined, cancelled or timed out.
+        if (approval is not null && s.Type == SessionType.Checkout)
+            outbox.User(s.InstructorUserId, "approval.statusChanged", await ApprovalStatusAsync(db, s, ct));
+    }
+
+    /// <summary>The approval.statusChanged payload: where a request the instructor was asked about stands now.</summary>
+    public static async Task<object> ApprovalStatusAsync(TamsDbContext db, CheckoutSession s, CancellationToken ct)
+    {
+        var student = await db.Students.AsNoTracking().Where(x => x.Id == s.StudentId)
+            .Select(x => new { x.Id, x.StudentNo, fullName = x.FirstName + " " + x.LastName }).FirstOrDefaultAsync(ct);
+        var items = await (from i in db.CheckoutSessionItems.AsNoTracking() where i.SessionId == s.Id
+                           join a in db.Assets.AsNoTracking() on i.AssetId equals a.Id orderby i.CreatedAt
+                           select new { a.Id, a.AssetCode, a.Name }).ToListAsync(ct);
+        var room = await db.Rooms.AsNoTracking().Where(r => r.Id == s.DestinationRoomId).Select(r => new { r.Id, r.Code, r.Name }).FirstOrDefaultAsync(ct);
+        var loans = await db.Loans.AsNoTracking().Where(l => l.SessionId == s.Id).OrderBy(l => l.LoanNo)
+            .Select(l => new { l.Id, l.LoanNo, l.AssetId, l.Status, l.CustodyState, l.DueAt }).ToListAsync(ct);
+        return new
+        {
+            sessionId = s.Id, status = Support.Label(s.Status), s.FailureCode, student, items, destinationRoom = room,
+            s.ClassLengthMinutes, s.ExpiresAt, s.CompletedAt,
+            loans = loans.Select(l => new { l.Id, l.LoanNo, l.AssetId, status = Support.Label(l.Status), custodyState = Support.Label(l.CustodyState), l.DueAt }),
+        };
     }
 
     /// <summary>Expires the locked session if its deadline passed. True when it did.</summary>

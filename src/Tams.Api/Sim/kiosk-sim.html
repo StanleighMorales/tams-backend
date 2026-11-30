@@ -721,7 +721,7 @@ async function loadSignalR() {
     s.onload = () => res(true); s.onerror = () => res(false); document.head.append(s);
   });
 }
-const EVENTS = ["approval.requested","loan.created","loan.overdue","asset.statusChanged","anomaly.raised","anomaly.resolved","instructor.frozen","instructor.unfrozen","station.healthChanged","room.occupancyChanged","warning.issued"];
+const EVENTS = ["approval.requested","approval.statusChanged","loan.created","loan.overdue","asset.statusChanged","anomaly.raised","anomaly.resolved","instructor.frozen","instructor.unfrozen","station.healthChanged","room.occupancyChanged","warning.issued"];
 async function connectHub(actor) {
   const a = actors[actor]; if (a.hub) { try { await a.hub.stop(); } catch { /* ignore */ } a.hub = null; }
   if (!await loadSignalR()) { setLive(false, "no SignalR client (offline CDN): polling"); return; }
