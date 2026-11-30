@@ -34,7 +34,7 @@ Roles: A = ADMIN, T = TECH_STAFF, C = CUSTODIAN, I = INSTRUCTOR. Routes omit the
 | `GET /approvals/pending`, `POST /approvals/{sessionId}/approve`, `/decline` | x | x | x | x | `Policies.AnyUser`; only the card owner of that session may decide, and not while frozen (FR-2.3) |
 | `GET /approvals/{sessionId}/photo` | x | x | x | x | the session's card owner, or ADMIN, TECH_STAFF, CUSTODIAN |
 | `GET /loans`, `GET /loans/{id}`, `GET /loans/{id}/photo`, `GET /anomalies` | x | x | x | x | INSTRUCTOR rows scoped to loans they approved or coordinate (FR-2.5) |
-| `POST /loans/{id}/mark-missing`, `PUT /loans/{id}/room`, `POST /loans/{id}/return`, `POST /loans/{id}/void`, `POST /anomalies/{id}/acknowledge`, `/resolve` | x | x | | | ADMIN, TECH_STAFF |
+| `POST /loans/{id}/mark-missing`, `PUT /loans/{id}/room`, `POST /loans/{id}/return`, `POST /loans/{id}/void`, `POST /loans/manual`, `POST /anomalies/{id}/acknowledge`, `/resolve` | x | x | | | ADMIN, TECH_STAFF |
 | `PUT /loans/{id}/borrower`, `PUT /events/{id}/borrower`, `GET /borrowers/check` | x | x | | | ADMIN, TECH_STAFF. Event loan borrower record; a flagged borrower needs a written `overrideReason` (audit log) |
 | `POST /assets/{id}/damage-liability` | x | x | | | ADMIN, TECH_STAFF. Damage is only charged when staff assign it; `PUT /assets/{id}` (condition DAMAGED) returns `lastBorrower` |
 | `GET /dashboard/summary`, `GET /rooms/{id}/occupancy`, `GET /assets/{id}/history` | x | x | x | | ADMIN, TECH_STAFF, CUSTODIAN |

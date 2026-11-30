@@ -11,10 +11,10 @@ public enum StudentStanding { Good, Warned, Blocked }
 public enum AssetType { Borrowable, Fixed }
 public enum AssetStatus { InStorage, AtCounter, InTransit, InRoomVerified, LocationAnomaly, Overdue, Missing, Maintenance, Retired }
 public enum AssetCondition { Good, Fair, Damaged }
-public enum LoanType { Standard, Event }
+public enum LoanType { Standard, Event, Manual }
 public enum LoanStatus { Active, Overdue, Returned, Missing, Cancelled }
 public enum CustodyState { AwaitingArrival, Verified, Anomaly, NotRequired }
-public enum SessionType { Checkout, Return, EventBatch, EventReturn, Enrollment }
+public enum SessionType { Checkout, Return, EventBatch, EventReturn, Enrollment, Manual }
 public enum SessionStatus { AwaitingFingerprint, AwaitingAsset, AwaitingPhoto, AwaitingApproval, AwaitingConfirm, Completed, Declined, Cancelled, Expired, Failed }
 public enum ApprovalDecision { Pending, Approved, Declined, Expired }
 public enum StationType { CounterKiosk, RoomStation }
