@@ -671,7 +671,7 @@ public static class KioskEndpoints
 
     // ---------------------------------------------------------------- helpers
 
-    static object LoanCreated(Loan loan, Asset asset) => new
+    internal static object LoanCreated(Loan loan, Asset asset) => new
     {
         loanId = loan.Id, loan.LoanNo, type = Support.Label(loan.Type), assetId = asset.Id, asset.AssetCode, assetName = asset.Name,
         loan.StudentId, loan.ApprovedByUserId, loan.CoordinatorUserId, loan.EventId, loan.DestinationRoomId,
