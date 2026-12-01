@@ -41,6 +41,29 @@ public class InstructorLoanEventTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task An_approved_request_is_listed_until_the_student_confirms()
+    {
+        var rig = await KioskRig.Create(api);
+        var asset = await rig.Asset();
+        var id = KioskRig.SessionId(await rig.Start("CHECKOUT"));
+        await rig.Fingerprint(id);
+        await rig.Tap(id, asset.RfidTag);
+        await rig.Photo(id);
+        await rig.Approve(id);
+
+        var waiting = (await rig.Instructor.GetAsync("/api/approvals/awaiting-confirm").Ok()).GetProperty("items");
+        Assert.Equal(id, waiting[0].GetProperty("sessionId").GetGuid());
+        Assert.Equal("AWAITING_CONFIRM", waiting[0].GetProperty("status").GetString());
+        // Another instructor does not see it.
+        var other = await api.As("INSTRUCTOR");
+        Assert.DoesNotContain((await other.GetAsync("/api/approvals/awaiting-confirm").Ok()).GetProperty("items").EnumerateArray(),
+            x => x.GetProperty("sessionId").GetGuid() == id);
+
+        Assert.Equal("COMPLETED", KioskRig.Status(await rig.Confirm(id)));
+        Assert.Equal(0, (await rig.Instructor.GetAsync("/api/approvals/awaiting-confirm").Ok()).GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
     public async Task A_room_check_in_reaches_the_instructor_who_approved_the_loan_and_nobody_else()
     {
         var rig = await KioskRig.Create(api);

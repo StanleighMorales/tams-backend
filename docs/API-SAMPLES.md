@@ -201,6 +201,8 @@ CUSTODIAN also join `staff`. See PRD 6.4 for the payloads.
   (`loans` lists the new loans, `custodyState` `AWAITING_ARRIVAL` while the item is in transit; later changes come
   as `asset.statusChanged`), `DECLINED`, `CANCELLED`, `EXPIRED` or `FAILED`
   (`failureCode` says why).
+  After a reload, `GET /api/approvals/awaiting-confirm` returns `{ "items": [...] }` with the same payload for every
+  request you approved that the student has not confirmed yet, so My Loans can merge them with `GET /api/loans`.
 
   ```json
   {

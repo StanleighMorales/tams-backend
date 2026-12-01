@@ -29,6 +29,7 @@ public static class ApprovalEndpoints
     {
         var g = app.MapGroup("/approvals").WithTags("Approvals").RequireAuthorization(Policies.AnyUser);
         g.MapGet("/pending", Pending);
+        g.MapGet("/awaiting-confirm", AwaitingConfirm);
         g.MapPost("/{sessionId:guid}/approve", Approve);
         g.MapPost("/{sessionId:guid}/decline", Decline);
         g.MapGet("/{sessionId:guid}/photo", Photo);
@@ -92,6 +93,22 @@ public static class ApprovalEndpoints
             freezes = freezes.Select(f => new { f.Id, reason = Facilities.Support.Label(f.Reason), f.FrozenAt, f.LoanId, f.LoanNo, f.AssetCode, f.AssetName, f.StudentName }),
             items,
         });
+    }
+
+    /// <summary>
+    /// Requests I approved that the student has not confirmed yet, as approval.statusChanged payloads, so My Loans can
+    /// show them after a reload. They become loans on Confirm.
+    /// </summary>
+    static async Task<IResult> AwaitingConfirm(ClaimsPrincipal user, TamsDbContext db, CancellationToken ct)
+    {
+        if (AssetAudit.ActorId(user) is not Guid me) return Problems.Unauthorized("UNAUTHORIZED", "Missing user identity.");
+        var now = DateTimeOffset.UtcNow;
+        var sessions = await db.CheckoutSessions.AsNoTracking()
+            .Where(s => s.InstructorUserId == me && s.Type == SessionType.Checkout && s.Status == SessionStatus.AwaitingConfirm && s.ExpiresAt > now)
+            .OrderBy(s => s.CreatedAt).ToListAsync(ct);
+        var items = new List<object>();
+        foreach (var s in sessions) items.Add(await ApprovalStatusAsync(db, s, ct));
+        return Results.Ok(new { items });
     }
 
     static async Task<IResult> Approve(Guid sessionId, ApproveRequest req, ClaimsPrincipal user, HttpContext http,
