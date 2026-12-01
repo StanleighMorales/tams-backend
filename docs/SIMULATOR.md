@@ -38,12 +38,35 @@ With Docker set `SEED_SCENARIOS=true` next to `SEED_DEMO=true` in `.env` (see `.
 
 The page opens on **Start here**: the two big scenario buttons (happy-path checkout, return), the denied-path scenarios and the rest
 under "More scenarios", then a seven-step stepper (tap card, fingerprint, item tag, photo, approval, confirm, room check-in) with a
-coach line that says which button to press next. Connection settings, camera options and the network panel are in collapsed
+coach line that says which button to press next. The counter kiosk code (Connection settings), camera options and the network panel are in collapsed
 `<details>`.
 
-**Switching accounts.** The phone panel has an account select for the three teachers (Ina, Ian, Iris) and the admin panel one for admin,
-tech and custodian. Picking a teacher also selects that teacher's card (an approval goes to the phone of the instructor who owns the
-card, so the two must match), and picking a card in the card list switches the phone to its owner.
+**Search boxes with live data.** Every field that names something (teacher card, item tag, item on loan, student, teacher, kiosk,
+room reader) is one search box backed by the API: focus it for the list, type to search the server, or type any value (an unknown
+card, a new UID) and use it as is. The lists need the staff sign-in and show only what can be used now:
+
+| Box | Lists |
+|---|---|
+| Teacher card | active cards of active teachers who are not frozen |
+| Item tag (kiosk) | borrowable items with a tag, not damaged, not in maintenance, retired or missing; "in storage" to borrow, "on loan" to return |
+| Item on loan (room reader) | items on an open loan, with the room each must go to; picking one switches the reader to that room's station (and clears the key when that reader has none) |
+| Student, manual borrow student | active students who are not BLOCKED |
+| Teacher email, Add card for | active teachers; frozen ones are marked |
+| Counter kiosk, Room reader | active stations; room readers show their room and whether they need a key |
+
+Picking a card fills the phone's email with the card's owner (an approval goes only to that teacher) and clears the password, so
+nothing signs in with the wrong password. The demo password is only pre-filled for the demo emails, and a rejected password is never
+retried (five failures lock the account for 15 minutes). Each panel has a (?) with how to use it.
+
+The demo seed gives LAB-102 a second room reader, `ROOM-102`, with no key, so the wrong-room scenario has a room the teacher can pick.
+
+**Sign-ins survive a refresh.** After a sign-in the page keeps each panel's refresh token (never the password) in `sessionStorage`
+and, on reload, signs the panel back in with `POST /auth/refresh`. It is per browser tab: closing the tab signs everyone out, and
+each `?device=` tab signs in on its own.
+
+**Reset kiosk.** The button next to OK / X puts the kiosk back on "Tap auth card" from any state: it cancels the open session (asking
+the server for it, so it also works after a refresh), cancels a waiting Add card or Scan tag (needs the staff sign-in), and clears the
+steps and the room LED. A finished loan is not undone.
 
 **Reset database.** The red button in Start here wipes the database and seeds it again (the demo data, plus the scenario set when it is on), for testing only. Click once to arm it (4 s),
 click again to run. It is `POST /sim/reset` with the header `X-Sim-Reset: yes` (400 without it), mapped in **Development only**. It needs an **ADMIN**
@@ -60,7 +83,7 @@ are gone; the scenarios enroll students again by themselves.
 | Other demo accounts | `tech@`, `custodian@tams.test`, same password |
 | Teacher card UIDs | Ina `04A1B2C3`, Ian `04A1B2C4`, Iris `04A1B2C5` |
 | Item tags | LT-001 `E2000017221101441890`, LT-002 `04A1B2C3D4E5F6` |
-| Stations | counter kiosk `KIOSK-1`, room reader `ROOM-101` (in LAB-101); rooms LAB-101, LAB-102, STORE-1 |
+| Stations | counter kiosk `KIOSK-1`, room readers `ROOM-101` (in LAB-101) and `ROOM-102` (in LAB-102, no key); rooms LAB-101, LAB-102, STORE-1 |
 | Room reader key | `ROOM-101` has the key `demo-room-101-key` (seeded; the page sends it as `X-Station-Key`) |
 | Students | `2024-0001` Juan, `2024-0002` Maria, `2024-0003` Ana, `2024-0004` Pedro (no fingerprints yet) |
 
@@ -123,7 +146,7 @@ Wi-Fi off stops polling and heartbeats; the staff panel shows the station going 
 | PN532 reader | card and tag reads; "Add card" (card enrollment mode) | `POST /kiosk/{code}/sessions`, `.../asset`, `POST /auth-cards/enrollment`, `POST /kiosk/{code}/card-enrollment/{id}/tap` | TAMS-51 (PN532 firmware) |
 | AS608 fingerprint | sensor image (or legacy template), noise knob, wrong finger, enrollment | `.../fingerprint`, `POST /enrollment/sessions` | TAMS-52 (capture and upload), TAMS-53 (enrollment mode) |
 | Counter kiosk (LCD2004, buttons, buzzer, webcam) | 4x20 LCD from `lcdLines`, OK/X, tones per step, camera with retry and fault | `.../photo`, `.../confirm`, `.../cancel`, session polling | TAMS-76 (LCD), TAMS-77 (buttons, buzzer), TAMS-78 (checkout flow, 2 s polling) |
-| Room reader | room tag tap, LED and tone from `signal`; sends the key from the "Room reader X-Station-Key" field | `POST /stations/{code}/scans` | TAMS-80 (room station build), TAMS-111 |
+| Room reader | room tag tap, LED and tone from `signal`; sends the key from the panel's Key field | `POST /stations/{code}/scans` | TAMS-80 (room station build), TAMS-111 |
 | Instructor phone | approve or decline, destination room, class length | `/auth/login`, `/approvals/*`, `/hubs/live` | TAMS-35, TAMS-74, TAMS-75 (mobile approvals) |
 | Admin and loans | loan list and detail; manual borrow form | `GET /loans`, `GET /loans/{id}`, `POST /loans/manual`, `POST /loans/{id}/return` | TAMS-68, TAMS-69 (web loans); E13 |
 | Scenarios | drive all of the above | all | acceptance checks for 50 to 53 |
@@ -168,7 +191,7 @@ with the scenarios.
 
 ## Making it behave like the hardware
 
-- **Station key (TAMS-127):** the room reader and its heartbeats send `X-Station-Key` from the "Room reader X-Station-Key" field (default `demo-room-101-key`, the seeded key of `ROOM-101`; the kiosk sends no key). Clear the field to see the grace period (accepted while `station_key_required` is 0), type a wrong key to see 403 `STATION_NOT_AUTHENTICATED`. To try a real key, rotate it as admin with `POST /api/stations/{id}/rotate-key` and paste the returned `key`.
+- **Station key (TAMS-127):** the room reader and its heartbeats send `X-Station-Key` from the Room reader panel's Key field (default `demo-room-101-key`, the seeded key of `ROOM-101`; the kiosk sends no key). Clear the field to see the grace period (accepted while `station_key_required` is 0), type a wrong key to see 403 `STATION_NOT_AUTHENTICATED`. To try a real key, rotate it as admin with `POST /api/stations/{id}/rotate-key` and paste the returned `key`.
 - **Latency, packet loss and HTTP timeout** (Network panel) apply to hardware calls only (kiosk, room reader, heartbeats). A dropped or
   timed-out request is logged and the LCD shows "Server timeout" or "No Wi-Fi", so the firmware's retry logic can be designed against it.
 - **AS608 image (default, TAMS-128)** is what the real kiosk will upload: raw 8-bit grayscale, 256 x 288 = 73,728 bytes, one byte per

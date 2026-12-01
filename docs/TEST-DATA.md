@@ -72,7 +72,7 @@ Errors: duplicate `stationCode` 409.
 Others: `GET /stations?type=ROOM_STATION&roomId=<id>`, `GET /stations/health` (counts of online/warning/offline),
 `GET /stations/{id}`, `PUT /stations/{id}` (same shape plus `"status":"ACTIVE"`), `DELETE /stations/{id}`, `POST /stations/{id}/restore`,
 `POST /stations/{id}/rotate-key` (200, new `"key"` once, the old one stops working; ADMIN, TECH_STAFF; 400 `STATION_KEY_NOT_APPLICABLE` for a kiosk, 404 for a deleted station).
-Room-station calls (`POST /stations/{code}/scans` and `/heartbeat`, no JWT) send `X-Station-Key: <key>`. A wrong key gives 403 `STATION_NOT_AUTHENTICATED`; a missing key does too once `station_key_required` is 1 (section 11). In the demo data ROOM-101 has the key `demo-room-101-key`.
+Room-station calls (`POST /stations/{code}/scans` and `/heartbeat`, no JWT) send `X-Station-Key: <key>`. A wrong key gives 403 `STATION_NOT_AUTHENTICATED`; a missing key does too once `station_key_required` is 1 (section 11). In the demo data ROOM-101 has the key `demo-room-101-key`, and ROOM-102 (LAB-102) has no key.
 
 ## 5. Authorization cards
 

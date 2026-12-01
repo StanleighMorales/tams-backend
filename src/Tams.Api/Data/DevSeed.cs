@@ -78,7 +78,9 @@ public static class DevSeed
 
         db.Stations.AddRange(
             new Station { Id = Guid.NewGuid(), StationCode = "KIOSK-1", Type = StationType.CounterKiosk, RoomId = store.Id, Name = "Counter Kiosk", CreatedAt = now, UpdatedAt = now },
-            new Station { Id = Guid.NewGuid(), StationCode = "ROOM-101", Type = StationType.RoomStation, RoomId = lab1.Id, Name = "Lab 1 Reader", KeyHash = StationAuth.HashKey(DemoRoomKey), CreatedAt = now, UpdatedAt = now });
+            new Station { Id = Guid.NewGuid(), StationCode = "ROOM-101", Type = StationType.RoomStation, RoomId = lab1.Id, Name = "Lab 1 Reader", KeyHash = StationAuth.HashKey(DemoRoomKey), CreatedAt = now, UpdatedAt = now },
+            // No key: a loan may only go to a room with a reader, and the simulator's wrong-room check needs a second one.
+            new Station { Id = Guid.NewGuid(), StationCode = "ROOM-102", Type = StationType.RoomStation, RoomId = lab2.Id, Name = "Lab 2 Reader", CreatedAt = now, UpdatedAt = now });
 
         db.AuthCards.Add(new AuthCard { Id = Guid.NewGuid(), CardUid = "04A1B2C3", UserId = instructor.Id, IssuedAt = now });
         await EnsureCardAsync(instructor2, "04A1B2C4");
