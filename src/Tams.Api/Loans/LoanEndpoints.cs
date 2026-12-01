@@ -229,10 +229,9 @@ public static class LoanEndpoints
     static async Task<IResult> ChangeRoom(Guid id, ChangeRoomRequest req, HttpContext http, TamsDbContext db, ISettings settings,
         IHubContext<LiveHub> hub, CancellationToken ct)
     {
-        var room = req.DestinationRoomId is not Guid rid ? null : await db.Rooms.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == rid && r.DeletedAt == null && r.Status == RecordStatus.Active && !r.IsStorage, ct);
+        var room = req.DestinationRoomId is not Guid rid ? null : await LoanRules.Destinations(db).FirstOrDefaultAsync(r => r.Id == rid, ct);
         if (room is null)
-            return Problems.Validation(new Dictionary<string, string[]> { ["destinationRoomId"] = ["Required: an active room that is not the counter."] });
+            return Problems.Validation(new Dictionary<string, string[]> { ["destinationRoomId"] = ["Required: an active room with a room station, not the counter."] });
 
         var now = DateTimeOffset.UtcNow;
         var outbox = new Outbox();
