@@ -143,13 +143,17 @@ app.MapGet("/health", async (TamsDbContext db, IConfiguration cfg, ILogger<Progr
         statusCode: StatusCodes.Status503ServiceUnavailable);
 }).AllowAnonymous();
 
-// Development only: the interactive kiosk simulator (docs/SIMULATOR.md). Same origin as the API, so no CORS.
-if (app.Environment.IsDevelopment())
+// The interactive kiosk simulator (docs/SIMULATOR.md). Same origin as the API, so no CORS.
+// Always on in Development; elsewhere only with Sim:Enabled=true, and then without the Reset endpoint below.
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Sim:Enabled"))
 {
     var simPage = Path.Combine(AppContext.BaseDirectory, "Sim", "kiosk-sim.html");
     app.MapGet("/sim", () => File.Exists(simPage) ? Results.File(simPage, "text/html; charset=utf-8") : Results.NotFound())
         .AllowAnonymous().ExcludeFromDescription();
+}
 
+if (app.Environment.IsDevelopment())
+{
     // The simulator's Reset button: drop the database, migrate, and seed it again (admin + demo data when Seed:Demo is on).
     // The custom header forces a CORS preflight, so another web page cannot trigger it with a simple cross-site POST.
     // ADMIN only: the dev host is shared (TAMS-133), so an anonymous POST must not be able to wipe it.
