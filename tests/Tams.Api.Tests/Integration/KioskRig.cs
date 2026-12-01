@@ -27,6 +27,7 @@ public sealed class KioskRig
         var admin = await api.As("ADMIN");
         var storage = await Seed.Room(admin, storage: true);
         var destination = await Seed.Room(admin);
+        await Seed.Station(admin, destination, "ROOM_STATION"); // a loan may only go to a room that can check it in
         var (stationId, code) = await Seed.Station(admin, storage);
         var student = await Seed.Student(admin);
         var (instructorId, email, password) = await Seed.User(admin, "INSTRUCTOR", coordinator: true);

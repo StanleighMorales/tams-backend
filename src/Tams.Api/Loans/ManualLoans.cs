@@ -48,9 +48,8 @@ public static class ManualLoans
             if (Convert.TryFromBase64String(req.Photo, buf, out var n) && MediaStore.IsJpeg(buf[..n])) photo = buf[..n];
             else errors["photo"] = ["Optional: base64 of a JPEG up to 2 MB."];
         }
-        var room = req.DestinationRoomId is not Guid rid ? null : await db.Rooms.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == rid && r.DeletedAt == null && r.Status == RecordStatus.Active && !r.IsStorage, ct);
-        if (room is null) errors["destinationRoomId"] = ["Required: an active room that is not the counter."];
+        var room = req.DestinationRoomId is not Guid rid ? null : await LoanRules.Destinations(db).FirstOrDefaultAsync(r => r.Id == rid, ct);
+        if (room is null) errors["destinationRoomId"] = ["Required: an active room with a room station, not the counter."];
         if (errors.Count > 0) return Problems.Validation(errors);
 
         var student = await db.Students.AsNoTracking().FirstOrDefaultAsync(s => s.Id == req.StudentId, ct);

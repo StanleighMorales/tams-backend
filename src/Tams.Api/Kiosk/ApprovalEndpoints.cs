@@ -61,8 +61,7 @@ public static class ApprovalEndpoints
     }
 
     static Task<List<object>> RoomOptionsAsync(TamsDbContext db, CancellationToken ct) =>
-        db.Rooms.AsNoTracking().Where(r => r.DeletedAt == null && r.Status == RecordStatus.Active && !r.IsStorage)
-            .OrderBy(r => r.Code).Select(r => (object)new { r.Id, r.Code, r.Name }).ToListAsync(ct);
+        LoanRules.Destinations(db).OrderBy(r => r.Code).Select(r => (object)new { r.Id, r.Code, r.Name }).ToListAsync(ct);
 
     /// <summary>Pending requests for me, plus my freezes so the app can show the banner (FR-2.3, US-06).</summary>
     static async Task<IResult> Pending(ClaimsPrincipal user, TamsDbContext db, ISettings settings, CancellationToken ct)
@@ -103,10 +102,9 @@ public static class ApprovalEndpoints
         if (!LoanRules.ClassLengths.Contains(minutes))
             return Problems.Validation(new Dictionary<string, string[]> { ["classLengthMinutes"] = ["Must be 90, 120, 150 or 180."] });
         var roomId = req.DestinationRoomId ?? await db.Users.Where(u => u.Id == me).Select(u => u.DefaultRoomId).FirstOrDefaultAsync(ct);
-        var room = roomId is null ? null : await db.Rooms.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == roomId && r.DeletedAt == null && r.Status == RecordStatus.Active && !r.IsStorage, ct);
+        var room = roomId is null ? null : await LoanRules.Destinations(db).FirstOrDefaultAsync(r => r.Id == roomId, ct);
         if (room is null)
-            return Problems.Validation(new Dictionary<string, string[]> { ["destinationRoomId"] = ["Required: an active room that is not the counter."] });
+            return Problems.Validation(new Dictionary<string, string[]> { ["destinationRoomId"] = ["Required: an active room with a room station, not the counter."] });
 
         var (now, outbox) = (DateTimeOffset.UtcNow, new Outbox());
         await using var tx = await db.Database.BeginTransactionAsync(ct);

@@ -65,6 +65,11 @@ static class LoanRules
 {
     public static readonly short[] ClassLengths = [90, 120, 150, 180];
 
+    /// <summary>Rooms a loan may be sent to: active, not the counter, and with an active room station to check it in.</summary>
+    public static IQueryable<Room> Destinations(TamsDbContext db) =>
+        db.Rooms.AsNoTracking().Where(r => r.DeletedAt == null && r.Status == RecordStatus.Active && !r.IsStorage
+            && db.Stations.Any(s => s.RoomId == r.Id && s.Type == StationType.RoomStation && s.DeletedAt == null && s.Status == RecordStatus.Active));
+
     public static string? Json(object? o) => o is null ? null : JsonSerializer.Serialize(o, JsonSerializerOptions.Web);
 
     public sealed record Parties(string AssetCode, string AssetName, string? StudentName, string? StudentNo, string? SectionCode);
