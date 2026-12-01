@@ -23,7 +23,7 @@
     <PackageReference Include="SixLabors.ImageSharp" Version="2.1.13" />
   </ItemGroup>
 
-  <!-- Development simulator page (served at /sim in Development only; see docs/SIMULATOR.md). -->
+  <!-- Development simulator page (served at /sim in Development, or anywhere with Sim:Enabled; see docs/SIMULATOR.md). -->
   <ItemGroup>
     <Content Include="Sim\kiosk-sim.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

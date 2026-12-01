@@ -1,8 +1,9 @@
 # Kiosk simulator
 
 A single page, `src/Tams.Api/Sim/kiosk-sim.html`, that plays the counter kiosk, the room reader, the instructor's phone and an
-admin screen against the **real** API. Vanilla JS, no build step. The API serves it at `/sim` in **Development only** (the
-route is not mapped in any other environment). Same origin as the API, so no CORS.
+admin screen against the **real** API. Vanilla JS, no build step. The API serves it at `/sim` in **Development**, and in any
+other environment only when `Sim__Enabled=true` (`SIM_ENABLED=true` in `.env`). The Reset button's `/sim/reset` is mapped in
+Development only, so on Production it fails and nothing is wiped. Same origin as the API, so no CORS.
 
 ## Run it
 

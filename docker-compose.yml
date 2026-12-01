@@ -42,6 +42,7 @@ services:
       # Development only: load the sample data from docs/TEST-DATA.md into an empty database.
       Seed__Demo: ${SEED_DEMO:-false}
       Seed__Scenarios: ${SEED_SCENARIOS:-false}
+      Sim__Enabled: ${SIM_ENABLED:-false}
       Backup__StatusPath: /app/backup-status/backup.json
     depends_on:
       db:
