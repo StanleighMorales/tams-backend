@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Tams.Api.Auth;
 using Tams.Api.Common;
 using Tams.Api.Data;
 using Tams.Api.Data.Entities;
@@ -49,10 +50,65 @@ public static class KioskEndpoints
         g.MapPost("/sessions/{id:guid}/fingerprint", Fingerprint);
         g.MapPost("/sessions/{id:guid}/asset", AssetTap);
         g.MapPost("/sessions/{id:guid}/photo", Photo).Accepts<IFormFile>("multipart/form-data");
+        // The web app's "camera failed": the same as a photo POST with no file (PHOTO_FAILED); its body is not read.
+        g.MapPost("/sessions/{id:guid}/fail", Photo);
         g.MapPost("/sessions/{id:guid}/confirm", Confirm);
         g.MapPost("/sessions/{id:guid}/cancel", Cancel);
+        // Staff side, outside the anonymous group: the counter page and the status board.
+        app.MapGet("/kiosk/sessions", Active).WithTags("Kiosk").RequireRoles(Roles.Admin, Roles.TechStaff, Roles.Custodian);
         return app;
     }
+
+    /// <summary>Every open kiosk session (not ENROLLMENT, which has its own staff route), oldest first.
+    /// The web app polls this; ?active=true is accepted and is the only mode.</summary>
+    static async Task<IResult> Active(TamsDbContext db, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return Results.Ok(await StaffViewsAsync(db,
+            db.CheckoutSessions.Where(IsOpenExpr).Where(s => s.Type != SessionType.Enrollment && s.ExpiresAt > now), ct));
+    }
+
+    /// <summary>The web app's CheckoutSessionDto: GET /kiosk/sessions, and GET /kiosk/sessions/{id} called by staff.</summary>
+    static async Task<List<object>> StaffViewsAsync(TamsDbContext db, IQueryable<CheckoutSession> sessions, CancellationToken ct)
+    {
+        var rows = await (
+            from s in sessions.AsNoTracking()
+            join st in db.Stations.AsNoTracking() on s.StationId equals st.Id
+            join i in db.Users.AsNoTracking() on s.InstructorUserId equals i.Id into ii
+            from i in ii.DefaultIfEmpty()
+            join p in db.Students.AsNoTracking() on s.StudentId equals p.Id into pp
+            from p in pp.DefaultIfEmpty()
+            join a in db.Assets.AsNoTracking() on s.AssetId equals a.Id into aa
+            from a in aa.DefaultIfEmpty()
+            join r in db.Rooms.AsNoTracking() on s.DestinationRoomId equals r.Id into rr
+            from r in rr.DefaultIfEmpty()
+            orderby s.CreatedAt
+            select new
+            {
+                s, st.StationCode, i, p, a, r,
+                // A multi-item checkout makes several loans; the first stands for the session.
+                loanId = db.Loans.Where(l => l.SessionId == s.Id).OrderBy(l => l.CheckedOutAt).Select(l => (Guid?)l.Id).FirstOrDefault(),
+            }).ToListAsync(ct);
+
+        return rows.Select(x => (object)new
+        {
+            id = x.s.Id, type = Support.Label(x.s.Type), status = Support.Label(x.s.Status),
+            station = new { id = x.s.StationId, stationCode = x.StationCode },
+            instructor = x.i is null ? null : new { x.i.Id, fullName = x.i.FirstName + " " + x.i.LastName },
+            student = x.p is null ? null : new { x.p.Id, fullName = x.p.FirstName + " " + x.p.LastName },
+            asset = x.a is null ? null : new { x.a.Id, x.a.AssetCode, x.a.Name },
+            photoUrl = x.s.PhotoFileId is null ? null : $"/api/approvals/{x.s.Id}/photo",
+            destinationRoom = x.r is null ? null : new { x.r.Id, x.r.Code, x.r.Name },
+            x.s.ClassLengthMinutes, x.s.FingerprintAttempts, lcdLines = LcdJson.Read(x.s), x.s.FailureCode,
+            x.loanId, x.s.EventId, x.s.CreatedAt, x.s.ExpiresAt, x.s.CompletedAt,
+        }).ToList();
+    }
+
+    /// <summary>The counter computer is a browser signed in as staff, not the kiosk: it reads a session's result
+    /// and uploads the webcam photo. A request carrying X-Station-Code is always treated as the kiosk.</summary>
+    static bool IsCounterStaff(HttpContext http) =>
+        !http.Request.Headers.ContainsKey(StationAuth.StationCodeHeader)
+        && (http.User.IsInRole(Roles.Admin) || http.User.IsInRole(Roles.TechStaff) || http.User.IsInRole(Roles.Custodian));
 
     // ---------------------------------------------------------------- station-scoped
 
@@ -209,8 +265,12 @@ public static class KioskEndpoints
         if (await TypeOfAsync(db, id, ct) == SessionType.Enrollment) return await EnrollmentEndpoints.KioskGet(id, http, db, ct);
         var (now, outbox) = (DateTimeOffset.UtcNow, new Outbox());
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var (s, _, deny, _) = await OpenAsync(db, http, id, outbox, now, ct);
-        return deny ?? await FinishAsync(db, tx, outbox, hub, s!, settings, now, ct);
+        var (s, _, deny, _) = await OpenAsync(db, http, id, outbox, now, ct, staffOk: true);
+        if (deny is not null || !IsCounterStaff(http)) return deny ?? await FinishAsync(db, tx, outbox, hub, s!, settings, now, ct);
+        await db.SaveChangesAsync(ct); // an expiry found on the way still lands
+        await tx.CommitAsync(ct);
+        await outbox.FlushAsync(hub);
+        return Results.Ok((await StaffViewsAsync(db, db.CheckoutSessions.Where(x => x.Id == id), ct))[0]);
     }
 
     static async Task<IResult> Fingerprint(Guid id, KioskFingerprintRequest req, HttpContext http, TamsDbContext db,
@@ -487,7 +547,7 @@ public static class KioskEndpoints
 
         var (now, outbox) = (DateTimeOffset.UtcNow, new Outbox());
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var (s, _, deny, expired) = await OpenAsync(db, http, id, outbox, now, ct);
+        var (s, _, deny, expired) = await OpenAsync(db, http, id, outbox, now, ct, staffOk: true);
         if (deny is not null) return deny;
         if (expired) return await FinishAsync(db, tx, outbox, hub, s!, settings, now, ct);
         if (s!.Status != SessionStatus.AwaitingPhoto) return InvalidState(s.Status, "upload a photo");
@@ -698,12 +758,13 @@ public static class KioskEndpoints
 
     /// <summary>Locks the session, checks the device and expires the session if its deadline passed.</summary>
     static async Task<(CheckoutSession? S, Station? Station, IResult? Deny, bool Expired)> OpenAsync(TamsDbContext db,
-        HttpContext http, Guid id, Outbox outbox, DateTimeOffset now, CancellationToken ct)
+        HttpContext http, Guid id, Outbox outbox, DateTimeOffset now, CancellationToken ct, bool staffOk = false)
     {
         var s = await LockAsync(db, id, ct);
         if (s is null || s.Type == SessionType.Enrollment) return (null, null, NotFound(), false);
         var station = await db.Stations.AsNoTracking().FirstOrDefaultAsync(x => x.Id == s.StationId, ct);
-        if (station is null || !StationAuth.IsStationAuthenticated(http, station)) return (null, null, NotAuthenticated(), false);
+        var allowed = staffOk && IsCounterStaff(http) || station is not null && StationAuth.IsStationAuthenticated(http, station);
+        if (station is null || !allowed) return (null, null, NotAuthenticated(), false);
         return (s, station, null, await ExpireIfDueAsync(db, s, outbox, now, ct));
     }
 

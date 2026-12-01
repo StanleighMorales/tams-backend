@@ -15,6 +15,7 @@ Roles: A = ADMIN, T = TECH_STAFF, C = CUSTODIAN, I = INSTRUCTOR. Routes omit the
 | `GET /asset-categories`, `GET /asset-categories/{id}` | x | x | x | | ADMIN, TECH_STAFF, CUSTODIAN |
 | `POST/PUT/DELETE /assets`, `/assets/{id}`, `POST/DELETE /assets/{id}/image`, `POST/PUT/DELETE /asset-categories` | x | x | | | ADMIN, TECH_STAFF |
 | `GET /stations`, `GET /stations/{id}`, `GET /stations/health` | x | x | x | | ADMIN, TECH_STAFF, CUSTODIAN |
+| `GET /kiosk/sessions` (open kiosk sessions, staff view); with a staff token and no `X-Station-Code`: `GET /kiosk/sessions/{id}`, `POST /kiosk/sessions/{id}/photo`, `POST /kiosk/sessions/{id}/fail` (the counter computer) | x | x | x | | ADMIN, TECH_STAFF, CUSTODIAN |
 | `GET /auth-cards`, `GET /auth-cards/{id}` | x | x | x | | ADMIN, TECH_STAFF, CUSTODIAN |
 | `POST/PUT/DELETE /rooms`, `/stations`; `POST/PUT /auth-cards`, `/auth-cards/{id}/revoke`, `/replace` | x | x | | | ADMIN, TECH_STAFF |
 | `POST /{assets,rooms,stations,users,students}/{id}/restore` | x | | | | ADMIN only (decision #7) |

@@ -68,3 +68,77 @@ public class KioskConditionTests(ApiFixture api)
         Assert.NotEqual("IN_STORAGE", await rig.AssetStatus(good.Id));
     }
 }
+
+/// <summary>GET /kiosk/sessions: the staff list the counter page and status board poll.</summary>
+[Collection("api")]
+public class ActiveKioskSessionTests(ApiFixture api)
+{
+    [Fact]
+    public async Task Staff_see_an_open_session_with_its_station_and_instructor()
+    {
+        var rig = await KioskRig.Create(api);
+        var id = KioskRig.SessionId(await rig.Start());
+
+        var list = await (await api.As("CUSTODIAN")).GetAsync("/api/kiosk/sessions?active=true").Ok();
+        var mine = list.EnumerateArray().Single(s => s.GetProperty("id").GetGuid() == id);
+        Assert.Equal("AWAITING_FINGERPRINT", mine.GetProperty("status").GetString());
+        Assert.Equal(rig.StationCode, mine.GetProperty("station").GetProperty("stationCode").GetString());
+        Assert.Equal(rig.InstructorId, mine.GetProperty("instructor").GetProperty("id").GetGuid());
+
+        await rig.Kiosk(HttpMethod.Post, $"sessions/{id}/cancel");
+        var after = await (await api.As("CUSTODIAN")).GetAsync("/api/kiosk/sessions").Ok();
+        Assert.DoesNotContain(after.EnumerateArray(), s => s.GetProperty("id").GetGuid() == id);
+
+        await rig.Instructor.GetAsync("/api/kiosk/sessions").Expect(403);
+        await api.NoAuth().GetAsync("/api/kiosk/sessions").Expect(401);
+    }
+}
+
+/// <summary>The counter computer is a staff browser: it reads results, uploads the webcam photo, and reports a dead camera.</summary>
+[Collection("api")]
+public class CounterStaffKioskTests(ApiFixture api)
+{
+    static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, (byte)'J', (byte)'F', (byte)'I', (byte)'F', 0, 0xFF, 0xD9];
+
+    async Task<(KioskRig Rig, Guid Id)> AtPhotoStep()
+    {
+        var rig = await KioskRig.Create(api);
+        var item = await rig.Asset();
+        var id = KioskRig.SessionId(await rig.Start());
+        await rig.Fingerprint(id);
+        await rig.Tap(id, item.RfidTag);
+        return (rig, id);
+    }
+
+    [Fact]
+    public async Task Staff_upload_the_photo_and_read_the_session_as_a_dto()
+    {
+        var (rig, id) = await AtPhotoStep();
+        var custodian = await api.As("CUSTODIAN");
+
+        await custodian.PostFileAsync($"/api/kiosk/sessions/{id}/photo", "shot.jpg", Jpeg, "image/jpeg", field: "photo").Expect(200);
+
+        var dto = await custodian.GetAsync($"/api/kiosk/sessions/{id}").Ok();
+        Assert.Equal(id, dto.GetProperty("id").GetGuid());
+        Assert.Equal("AWAITING_APPROVAL", dto.GetProperty("status").GetString());
+        Assert.Equal(rig.StationCode, dto.GetProperty("station").GetProperty("stationCode").GetString());
+        Assert.Equal($"/api/approvals/{id}/photo", dto.GetProperty("photoUrl").GetString());
+
+        await rig.Instructor.GetAsync($"/api/kiosk/sessions/{id}").Expect(403, "STATION_NOT_AUTHENTICATED");
+        Assert.Equal("AWAITING_APPROVAL", KioskRig.Status(await rig.Poll(id))); // the kiosk still gets its own view
+    }
+
+    [Fact]
+    public async Task Staff_fail_ends_the_borrow_with_photo_failed()
+    {
+        var (rig, id) = await AtPhotoStep();
+
+        await rig.Instructor.PostRawAsync($"/api/kiosk/sessions/{id}/fail", """{"failureCode":"PHOTO_FAILED","reason":"x"}""").Expect(403);
+        var custodian = await api.As("CUSTODIAN");
+        await custodian.PostRawAsync($"/api/kiosk/sessions/{id}/fail", """{"failureCode":"PHOTO_FAILED","reason":"Camera error"}""").Expect(200);
+
+        var dto = await custodian.GetAsync($"/api/kiosk/sessions/{id}").Ok();
+        Assert.Equal("FAILED", dto.GetProperty("status").GetString());
+        Assert.Equal("PHOTO_FAILED", dto.GetProperty("failureCode").GetString());
+    }
+}
