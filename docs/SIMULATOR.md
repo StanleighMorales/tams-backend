@@ -36,10 +36,19 @@ With Docker set `SEED_SCENARIOS=true` next to `SEED_DEMO=true` in `.env` (see `.
 
 ## Layout, accounts and reset
 
-The page opens on **Start here**: the two big scenario buttons (happy-path checkout, return), the denied-path scenarios and the rest
-under "More scenarios", then a seven-step stepper (tap card, fingerprint, item tag, photo, approval, confirm, room check-in) with a
-coach line that says which button to press next. The counter kiosk code (Connection settings), camera options and the network panel are in collapsed
-`<details>`.
+The page reads top to bottom in the order of a borrow: **1 Sign in first** (staff and teacher phone side by side; the header chips
+show who is signed in, red when nobody), **2 Run a whole flow with one click** (happy-path checkout and return, the denied and staff
+flows folded under "More flows"), then a seven-step stepper (tap card, fingerprint, item tag, photo, approval, confirm, room check-in)
+that sticks to the top of the screen, with a coach line and a "Do it" button that presses the next button for you. Below it:
+**3 At the counter** (kiosk, card and tag reader, fingerprint), **4 Teacher approves, item goes to the room** (phone, room reader),
+**5 Check the result** (loans, manual borrow). The counter kiosk code (Connection settings), camera options and the network panel are
+in collapsed `<details>`.
+
+**Every button answers.** A button shows a spinner while its request runs, then a toast in the bottom-right corner: green when the API
+accepted it, red with the error code, the API's message and a "Fix:" line when it refused (a 4xx, or a 200 whose session ended with a
+`failureCode`, or a red room LED), amber for a late check-in or when nothing was sent (no open session, no password). A search box
+focused without the staff sign-in says so instead of staying empty. Refusals stay until dismissed; the one-click flows keep reporting
+in their own PASS/FAIL box.
 
 **Search boxes with live data.** Every field that names something (teacher card, item tag, item on loan, student, teacher, kiosk,
 room reader) is one search box backed by the API: focus it for the list, type to search the server, or type any value (an unknown
