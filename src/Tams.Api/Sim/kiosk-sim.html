@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TAMS Kiosk Simulator</title>
 <style>
-:root{--bg:#f3f5f8;--panel:#fff;--ink:#1b1f24;--mute:#586471;--line:#d5dae0;--accent:#1f6feb;--accent-soft:#e3eeff;--ok:#1a7f37;--ok-soft:#dcf5e3;--bad:#cf222e;--bad-soft:#fde4e6;--warn:#8a5a00;--lcd-bg:#0d3b24;--lcd-fg:#9dff9d;--code:#eef0f3;--shadow:0 1px 2px rgba(20,30,50,.08),0 4px 14px rgba(20,30,50,.06)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1115;--panel:#171c22;--ink:#e6e9ed;--mute:#a1abb6;--line:#2c343d;--accent:#58a6ff;--accent-soft:#16283f;--ok:#3fb950;--ok-soft:#12301b;--bad:#f85149;--bad-soft:#3a1618;--warn:#d29922;--lcd-bg:#06210f;--lcd-fg:#7dff7d;--code:#0f1317;--shadow:0 1px 2px rgba(0,0,0,.4)}}
-:root[data-theme=dark]{--bg:#0d1115;--panel:#171c22;--ink:#e6e9ed;--mute:#a1abb6;--line:#2c343d;--accent:#58a6ff;--accent-soft:#16283f;--ok:#3fb950;--ok-soft:#12301b;--bad:#f85149;--bad-soft:#3a1618;--warn:#d29922;--lcd-bg:#06210f;--lcd-fg:#7dff7d;--code:#0f1317;--shadow:0 1px 2px rgba(0,0,0,.4)}
+:root{--bg:#f3f5f8;--panel:#fff;--ink:#1b1f24;--mute:#586471;--line:#d5dae0;--accent:#1f6feb;--accent-soft:#e3eeff;--ok:#1a7f37;--ok-soft:#dcf5e3;--bad:#cf222e;--bad-soft:#fde4e6;--warn:#8a5a00;--warn-soft:#fff4d6;--lcd-bg:#0d3b24;--lcd-fg:#9dff9d;--code:#eef0f3;--shadow:0 1px 2px rgba(20,30,50,.08),0 4px 14px rgba(20,30,50,.06)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1115;--panel:#171c22;--ink:#e6e9ed;--mute:#a1abb6;--line:#2c343d;--accent:#58a6ff;--accent-soft:#16283f;--ok:#3fb950;--ok-soft:#12301b;--bad:#f85149;--bad-soft:#3a1618;--warn:#d29922;--warn-soft:#33270b;--lcd-bg:#06210f;--lcd-fg:#7dff7d;--code:#0f1317;--shadow:0 1px 2px rgba(0,0,0,.4)}}
+:root[data-theme=dark]{--bg:#0d1115;--panel:#171c22;--ink:#e6e9ed;--mute:#a1abb6;--line:#2c343d;--accent:#58a6ff;--accent-soft:#16283f;--ok:#3fb950;--ok-soft:#12301b;--bad:#f85149;--bad-soft:#3a1618;--warn:#d29922;--warn-soft:#33270b;--lcd-bg:#06210f;--lcd-fg:#7dff7d;--code:#0f1317;--shadow:0 1px 2px rgba(0,0,0,.4)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 header{padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 header h1{font-size:18px;margin:0 8px 0 0}
 header .sub{color:var(--mute);font-size:13px;flex-basis:100%;margin:0}
@@ -19,40 +19,57 @@ nav.tabs a{padding:6px 12px;border-radius:99px;color:var(--ink);text-decoration:
 nav.tabs a:hover{border-color:var(--accent)}
 nav.tabs a.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
-.chip{display:inline-flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13px;cursor:pointer;min-height:34px;color:var(--ink)}
+.chip{display:inline-flex;flex-direction:row;align-items:center;gap:6px;border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13px;cursor:pointer;min-height:34px;color:var(--ink);background:var(--panel);text-decoration:none}
 .chip:has(input:checked){background:var(--accent-soft);border-color:var(--accent)}
+/* who is signed in: always visible, so a silent failure has an obvious cause */
+.chip.state::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--mute)}
+.chip.state.ok{border-color:var(--ok)}.chip.state.ok::before{background:var(--ok)}
+.chip.state.bad{border-color:var(--bad);background:var(--bad-soft)}.chip.state.bad::before{background:var(--bad)}
 details.settings{flex-basis:100%}
 details.settings summary{cursor:pointer;color:var(--mute);font-size:13px}
 details.settings .row{margin-top:8px}
-main{padding:14px 16px 40px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;max-width:1500px;margin:auto}
+main{padding:14px 16px 96px;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px;max-width:1500px;margin:auto}
 section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0;grid-column:span 12;box-shadow:var(--shadow)}
 @media (min-width:900px){section{grid-column:span 6}}
 @media (min-width:1200px){section{grid-column:span 4}section.span2{grid-column:span 8}}
 section.wide{grid-column:1/-1}
-section h2{font-size:15px;margin:0 0 2px}
-section h2 small{font-weight:400;color:var(--mute)}
+section h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+section h2 small{font-weight:400;color:var(--mute);font-size:13px}
+.num{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+.part{grid-column:1/-1;margin:10px 0 -4px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);display:flex;align-items:center;gap:8px}
+.part::after{content:"";flex:1;border-top:1px solid var(--line)}
 .who{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);background:var(--accent-soft);border-radius:99px;padding:1px 9px;margin-bottom:4px}
 label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
 label.inline{flex-direction:row;align-items:center;gap:6px}
-input,select,button,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0;min-height:38px}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;min-height:44px}
 input[type=checkbox]{padding:0;min-height:0;width:16px;height:16px}
 input[type=range]{padding:0;min-height:0}
-button{cursor:pointer;background:var(--code);transition:background .15s,border-color .15s,transform .1s;touch-action:manipulation}
+button{cursor:pointer;background:var(--code);transition:background .15s,border-color .15s,transform .1s;touch-action:manipulation;position:relative}
 button:hover:not(:disabled){border-color:var(--accent)}
 button:active:not(:disabled){transform:scale(.98)}
 button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 button.danger{color:var(--bad)}
 button:disabled{opacity:.5;cursor:not-allowed}
+/* busy: the button keeps its size and shows a spinner while its request runs */
+button[aria-busy=true]{opacity:1;cursor:progress;color:transparent}
+button[aria-busy=true]::after{content:"";position:absolute;inset:0;margin:auto;width:16px;height:16px;border-radius:50%;border:2px solid var(--mute);border-top-color:transparent;animation:spin .7s linear infinite}
+button.primary[aria-busy=true]::after{border-color:#fff;border-top-color:transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:8px 0}
+.row>label:has(input:not([type=checkbox]),select){flex:1 1 180px}
 .hint{color:var(--mute);font-size:13px;margin:4px 0}
 code{background:var(--code);padding:0 4px;border-radius:4px;font-size:12px}
 details.more{margin-top:8px;border-top:1px dashed var(--line);padding-top:6px}
-details.more>summary{cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0}
+details.more>summary{cursor:pointer;color:var(--mute);font-size:13px;padding:6px 0}
 details.more[open]>summary{color:var(--ink)}
-/* start here */
-.start{border:2px solid var(--accent);background:linear-gradient(180deg,var(--accent-soft),var(--panel) 70%)}
-.start h2{font-size:18px}
+/* sign in */
+.signin{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;margin-top:8px}
+.acct{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.acct h3{font-size:14px;margin:0 0 2px}
+.acct .row{margin:6px 0 2px}
+.signed{font-size:13px;margin:4px 0 0}
+/* one-click flows */
 .feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;margin:10px 0}
 button.big{min-height:64px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px;font-size:16px}
 button.big small{font-weight:400;font-size:12px;opacity:.9}
@@ -64,9 +81,10 @@ button.big:not(.primary){background:var(--panel);border:2px solid var(--accent)}
 .result.ok{border-color:var(--ok);background:var(--ok-soft);color:var(--ok);font-weight:600}
 .result.bad{border-color:var(--bad);background:var(--bad-soft);color:var(--bad);font-weight:600}
 body.running #scenBox button{opacity:.55;cursor:progress}
-/* stepper */
-.steps{list-style:none;margin:10px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px;counter-reset:s}
-.steps li{counter-increment:s;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:99px;border:1px solid var(--line);color:var(--mute);font-size:13px;background:var(--panel)}
+/* progress: sticks to the top so "what next" is always on screen */
+section.progress{position:sticky;top:0;z-index:30;padding:10px 16px;border-color:var(--accent)}
+.steps{list-style:none;margin:6px 0;padding:0;display:flex;flex-wrap:wrap;gap:6px;counter-reset:s}
+.steps li{counter-increment:s;display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:99px;border:1px solid var(--line);color:var(--mute);font-size:13px;background:var(--panel)}
 .steps li::before{content:counter(s);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--code);font-size:12px;font-weight:700;color:var(--mute)}
 .steps li.done{color:var(--ok);border-color:var(--ok)}
 .steps li.done::before{content:"\2713";background:var(--ok);color:#fff}
@@ -74,11 +92,13 @@ body.running #scenBox button{opacity:.55;cursor:progress}
 .steps li.now::before{background:var(--accent);color:#fff}
 .steps li.bad{color:var(--bad);border-color:var(--bad);background:var(--bad-soft);font-weight:600}
 .steps li.bad::before{content:"!";background:var(--bad);color:#fff}
-.coach{margin:6px 0 0;font-size:15px;font-weight:600}
+.coachrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.coach{margin:0;font-size:15px;font-weight:600;flex:1 1 260px}
 @media (prefers-reduced-motion:no-preference){
   button.next{animation:pulse 1.4s ease-in-out infinite}
   @keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 30%,transparent)}}
 }
+@media (prefers-reduced-motion:reduce){button[aria-busy=true]::after{animation-duration:2s}}
 button.next{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
 /* devices */
 .lcd{background:var(--lcd-bg);color:var(--lcd-fg);font:20px/1.3 ui-monospace,Consolas,monospace;padding:14px 16px;border-radius:8px;border:6px solid #2b2f33;box-shadow:inset 0 0 12px rgba(0,0,0,.6);white-space:pre;overflow:hidden;letter-spacing:.5px}
@@ -89,9 +109,8 @@ button.next{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,va
 .led.green{background:#2ea043;box-shadow:0 0 10px #2ea043}.led.red{background:#f85149;box-shadow:0 0 10px #f85149}
 .kgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
 .phone{border-radius:22px;border:4px solid #2b2f33}
-.phone h2{text-align:center}
 table{border-collapse:collapse;width:100%;font-size:13px}
-th,td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;white-space:nowrap}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;white-space:nowrap}
 .scroll{overflow:auto;max-height:260px}
 tr.click{cursor:pointer}tr.click:hover{background:var(--code)}
 pre{background:var(--code);padding:6px 8px;border-radius:6px;overflow:auto;max-height:220px;margin:6px 0;font-size:12px}
@@ -101,31 +120,34 @@ pre{background:var(--code);padding:6px 8px;border-radius:6px;overflow:auto;max-h
 body:not(.showpolls) #log .poll{display:none}
 video,canvas.cam{width:100%;max-width:240px;background:#000;border-radius:8px;display:block}
 .card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:8px 0}
+/* toasts: every button click ends in one, with the API's answer and how to fix a refusal */
+#toasts{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column-reverse;gap:8px;width:min(420px,calc(100vw - 32px))}
+.toast{background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--mute);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:10px 36px 10px 12px;position:relative;font-size:14px}
+.toast b{display:block;margin-bottom:2px}
+.toast .why{color:var(--ink)}
+.toast .fix{margin-top:4px;color:var(--mute)}
+.toast.ok{border-left-color:var(--ok)}.toast.ok b{color:var(--ok)}
+.toast.bad{border-left-color:var(--bad);background:var(--bad-soft)}.toast.bad b{color:var(--bad)}
+.toast.warn{border-left-color:var(--warn);background:var(--warn-soft)}.toast.warn b{color:var(--warn)}
+.toast button{position:absolute;top:4px;right:4px;min-height:32px;padding:2px 8px;background:transparent;border:0;font-size:18px;line-height:1}
+@media (prefers-reduced-motion:no-preference){.toast{animation:rise .2s ease-out}@keyframes rise{from{transform:translateY(8px);opacity:0}}}
 /* (?) guide: hover or focus shows data-tip */
-.help{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);font-size:12px;font-weight:700;cursor:help;position:relative;margin-left:6px;vertical-align:middle}
+.help{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);font-size:12px;font-weight:700;cursor:help;position:relative;vertical-align:middle}
 .help.flip:hover::after,.help.flip:focus::after{left:auto;right:-8px}
-.help:hover::after,.help:focus::after{content:attr(data-tip);position:absolute;z-index:20;top:24px;left:-8px;width:min(360px,85vw);white-space:pre-line;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;font-weight:400;line-height:1.45;box-shadow:var(--shadow);text-align:left;letter-spacing:0;text-transform:none}
+.help:hover::after,.help:focus::after{content:attr(data-tip);position:absolute;z-index:40;top:24px;left:-8px;width:min(360px,85vw);white-space:pre-line;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;font-weight:400;line-height:1.45;box-shadow:var(--shadow);text-align:left;letter-spacing:0;text-transform:none}
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title">TAMS Kiosk Simulator <span class="help" tabindex="0" role="note" data-tip="How to test a borrow by hand:
-1. Admin panel (bottom): sign in as staff. The pickers below list real data only after this.
-2. Phone panel: sign in as the teacher who owns the card.
-3. Card reader: pick that teacher's card, Tap card.
-4. Fingerprint: pick the student, Place finger (enroll the finger once first).
-5. Card reader: pick an item, Tap tag on kiosk. The photo is automatic.
-6. Phone: pick a room, Approve. Kiosk: OK / Confirm.
-7. Room reader: pick the same item (the reader switches to its room), Tap tag at room door.
-
-Every picker is a search box: type to filter, or type any value (a custom UID) and use it as is.
-A wrong password locks the account after 5 tries, so check it before pressing Log in again.">?</span></h1>
+  <h1 id="title">TAMS Kiosk Simulator</h1>
   <nav class="tabs" aria-label="Device pages"><a href="?">All devices</a> <a href="?device=kiosk">Kiosk</a> <a href="?device=room">Room reader</a> <a href="?device=phone">Phone</a> <a href="?device=admin">Admin</a></nav>
   <div class="chips">
+    <a class="chip state" id="pillStaff" href="#setup">Staff: not signed in</a>
+    <a class="chip state" id="pillPhone" href="#setup">Teacher: not signed in</a>
     <label class="chip"><input type="checkbox" id="wifi" checked> Wi-Fi on</label>
     <label class="chip"><input type="checkbox" id="mute"> Mute buzzer</label>
   </div>
-  <p class="sub">Simulates the hardware only. The backend is the real API and every call shows in the event log.</p>
+  <p class="sub">Plays the hardware against the real API. Every button tells you what happened in the bottom-right corner; the full traffic is in the event log.</p>
   <details class="settings"><summary>Connection settings</summary>
     <div class="row">
       <label>API base URL<input id="base" size="22" autocomplete="off"></label>
@@ -137,47 +159,77 @@ A wrong password locks the account after 5 tries, so check it before pressing Lo
 </header>
 <main>
 
-<section class="wide start" aria-labelledby="h-scen">
+<section class="wide" id="setup" aria-labelledby="h-setup" data-dev="kiosk room phone admin">
+  <h2 id="h-setup"><span class="num">1</span> Sign in first</h2>
+  <div class="hint">Without these, the search lists stay empty and the teacher cannot approve. A wrong password locks the account after 5 tries (15 minutes), so check it before pressing Log in again.</div>
+  <div class="signin">
+    <div class="acct">
+      <h3>Staff <small class="hint">admin, tech or custodian</small></h3>
+      <div class="hint">Loads every search list (cards, items, students, rooms) and the loans table.</div>
+      <div class="row">
+        <label>Staff email<input id="stEmail" type="email" size="22" autocomplete="off"></label>
+        <label>Password<input id="stPw" type="password" size="12" autocomplete="off"></label>
+        <button id="stLogin" class="primary">Log in</button>
+      </div>
+      <p class="signed">Signed in as <b id="stWho">...</b></p>
+    </div>
+    <div class="acct">
+      <h3>Teacher phone <small class="hint">approves the borrow</small></h3>
+      <div class="hint">Must be the teacher who owns the card you tap. Picking a card fills this email for you.</div>
+      <div class="row">
+        <label>Teacher email<input id="phEmail" type="email" size="22" autocomplete="off" placeholder="teacher name or email"></label>
+        <label>Password<input id="phPw" type="password" size="12" autocomplete="off"></label>
+        <button id="phLogin" class="primary">Log in</button>
+      </div>
+      <p class="signed">Signed in as <b id="phWho">...</b> &middot; live <span class="pill" id="phLive">offline</span></p>
+    </div>
+  </div>
+</section>
+
+<section class="wide" aria-labelledby="h-scen">
   <button id="resetDb" class="danger" style="float:right" title="Drops the database and seeds it again (development only)">Reset database</button>
-  <h2 id="h-scen">Start here: run a whole flow with one click <span class="help" tabindex="0" role="note" data-tip="Each button runs a whole flow by itself and shows PASS or FAIL.
-They are written for the demo data (Development with Seed:Demo): the demo teachers, cards, LT-001 and LT-002 and student 2024-0001. On a server without that data most of them fail; test step by hand with the panels below instead (see the (?) next to the title).
-Scenarios sign in with what is in the login boxes, so a wrong password there counts toward the account lock.
+  <h2 id="h-scen"><span class="num">2</span> Run a whole flow with one click <small>or do it step by step below</small> <span class="help" tabindex="0" role="note" data-tip="Each button runs a whole flow by itself and shows PASS or FAIL.
+They use the card, item tag and student in the panels below, and the two sign-ins above. The happy path needs the teacher signed in on the phone, or it stops at the approval.
+The denied cases and staff flows are written for the demo data (LT-001, LT-002, student 2024-0001); on a server without it they may fail.
 Reset database works in Development only.">?</span></h2>
-  <div class="hint">The simulator taps, scans, approves and confirms for you across every device below. Watch the steps light up.</div>
   <div id="scenBox">
     <div class="feat" id="scenFeat"></div>
-    <div class="grp">Denied cases (the API should refuse these)</div>
-    <div class="scen" id="scenDenied"></div>
-    <div class="grp">Staff and hardware</div>
-    <div class="scen" id="scenMore"></div>
+    <details class="more"><summary>More flows: denied cases, staff and hardware</summary>
+      <div class="grp">Denied cases (the API should refuse these)</div>
+      <div class="scen" id="scenDenied"></div>
+      <div class="grp">Staff and hardware</div>
+      <div class="scen" id="scenMore"></div>
+    </details>
   </div>
   <div id="scStatus" class="result" role="status" aria-live="polite">Pick a flow to run.</div>
-  <details class="more"><summary>Scenario options</summary>
+  <details class="more"><summary>Flow options</summary>
     <div class="row">
       <label>Phone destination room<select id="scRoom"><option value="">first non-storage room</option></select></label>
       <label>Class length (h)<select id="scLen"><option value="90">1.5</option><option value="120">2</option><option value="150">2.5</option><option value="180">3</option></select></label>
     </div>
-    <div class="hint">Scenarios use the card, tag and student fields in the panels below and the two demo logins. Staff login also enrolls the student if needed.</div>
   </details>
 </section>
 
-<section class="wide" aria-labelledby="h-flow" data-dev="kiosk room">
-  <h2 id="h-flow">Where are we in the flow? <span class="help" tabindex="0" role="note" data-tip="Shows the step the kiosk is on. The button to press next pulses blue, and the line below says what to do.
-A red step means the API refused it; the reason is on the kiosk screen and in the event log.">?</span></h2>
+<section class="wide progress" aria-labelledby="h-flow" data-dev="kiosk room">
+  <h2 id="h-flow" hidden>Borrow progress</h2>
   <ol id="steps" class="steps" aria-label="Borrow flow progress"></ol>
-  <p id="coach" class="coach" role="status" aria-live="polite"></p>
+  <div class="coachrow">
+    <p id="coach" class="coach" role="status" aria-live="polite"></p>
+    <button id="coachGo" class="primary" hidden>Do the next step</button>
+  </div>
 </section>
+
+<div class="part" data-dev="kiosk"><span class="num">3</span> At the counter</div>
 
 <section class="span2" aria-labelledby="h-kiosk" data-dev="kiosk">
   <span class="who">Student side</span>
-  <h2 id="h-kiosk">Counter kiosk <small>LCD, buttons, buzzer, webcam</small> <span class="help" tabindex="0" role="note" data-tip="The counter kiosk's screen and buttons.
-OK / Confirm: finishes a checkout after the teacher approves, and saves a fingerprint enrollment.
-X / Cancel: stops the current session (in an event batch it removes the last item).
-Reset kiosk: back to 'Tap auth card' whatever state it is in. Cancels the open session and a waiting Add card or Scan tag (that part needs the staff sign-in), and clears the steps and the room LED. Nothing else is undone: a finished loan stays.
-Webcam: the photo is taken by itself at the PHOTO step. Use real camera to use your webcam; Simulate camera error tests the PHOTO_FAILED path.">?</span></h2>
+  <h2 id="h-kiosk">Counter kiosk <small>screen, buttons, webcam</small> <span class="help" tabindex="0" role="note" data-tip="OK / Confirm: finishes a checkout after the teacher approves, and saves a fingerprint enrollment.
+X / Cancel: stops the current session.
+Reset kiosk: back to 'Tap auth card' from any state. Use it when the kiosk seems stuck. A finished loan stays.
+The photo is taken by itself at the PHOTO step.">?</span></h2>
   <div class="kgrid">
     <div>
-      <div class="lcd" id="lcd" role="status" aria-live="polite" aria-label="LCD 4 by 20"></div>
+      <div class="lcd" id="lcd" role="status" aria-live="polite" aria-label="Kiosk screen"></div>
       <div class="row">
         <span class="pill" id="stat">idle</span>
         <span class="hint">next step: <b id="next">-</b></span>
@@ -203,7 +255,7 @@ Webcam: the photo is taken by itself at the PHOTO step. Use real camera to use y
           <button id="camStart">Use real camera</button>
           <label class="inline"><input type="checkbox" id="camFault"> Simulate camera error</label>
         </div>
-        <div class="hint">Camera error: the kiosk retries once, then reports failure (no file) and the API denies with PHOTO_FAILED.</div>
+        <div class="hint">Camera error: the kiosk retries once, then the API denies with PHOTO_FAILED.</div>
       </details>
     </div>
   </div>
@@ -211,47 +263,42 @@ Webcam: the photo is taken by itself at the PHOTO step. Use real camera to use y
 
 <section aria-labelledby="h-pn" data-dev="kiosk">
   <span class="who">Student side</span>
-  <h2 id="h-pn">Card and tag reader <small>PN532</small> <span class="help" tabindex="0" role="note" data-tip="The reader on the counter kiosk. Each box is a search: type a name, code or UID and pick from the list, or type any UID (an unknown card, a new tag) and use it as is. The lists need the staff sign-in.
-
-Teacher card: active cards of teachers who are not frozen. Picking one fills the phone's email with the card's owner, because only the owner can approve.
-Tap card: starts a CHECKOUT (or EVENT_BATCH for an event coordinator).
-Item tag: borrowable items that are not damaged; 'in storage' to borrow, 'on loan' to return.
-Tap tag on kiosk: sends the item tag to the open session.
-Start RETURN: a return needs no card; then Place finger and tap the item's tag.
-
-Add card: pick a teacher, press Add card; the kiosk shows 'Add card for ...' for 90 s. Then Tap a new card (random UID), or type a UID in Teacher card and press Tap card.
-Scan tag: same idea for an item tag; the UID is read back to the web app's asset form and nothing is saved here.">?</span></h2>
+  <h2 id="h-pn">Card and tag reader <small>PN532</small> <span class="help flip" tabindex="0" role="note" data-tip="Each box is a search (needs the staff sign-in): type a name, code or UID and pick from the list, or type any UID and use it as is.
+Teacher card: picking one fills the teacher email above, because only the card owner can approve.
+Item tag: 'in storage' items can be borrowed, 'on loan' items returned.">?</span></h2>
   <div class="row">
     <label>Teacher card <small>search, or type a UID</small><input id="cardUid" size="24" autocomplete="off" placeholder="teacher name or card UID"></label>
-    <button id="tapCard" class="primary">Tap card (start CHECKOUT)</button>
+    <button id="tapCard" class="primary">Tap card</button>
   </div>
   <div class="row">
     <label>Item tag <small>search, or type a UID</small><input id="tagUid" size="24" autocomplete="off" placeholder="item code, name or tag UID"></label>
-    <button id="tapTag" class="primary">Tap tag on kiosk</button>
+    <button id="tapTag" class="primary">Tap tag</button>
   </div>
-  <div class="row"><button id="startReturn">Start RETURN (no card)</button></div>
-  <div class="row">
-    <label>Add card for <small>teacher</small><input id="addCardFor" size="24" autocomplete="off" placeholder="teacher name or email"></label>
-    <button id="addCard">Add card</button>
-    <button id="tapNewCard">Tap a new card</button>
-  </div>
-  <div class="row">
-    <label>Scan tag label<input id="scanTagLabel" size="12" value="LP-NEW" autocomplete="off"></label>
-    <button id="scanTag">Scan tag</button>
-    <button id="tapNewTag">Tap a new item tag</button>
-  </div>
+  <div class="row"><button id="startReturn">Start a RETURN (no card)</button></div>
+  <details class="more"><summary>Register a new card or item tag</summary>
+    <div class="hint">Add card: the kiosk waits 90 s for the new card. Scan tag: the UID goes back to the web app's asset form; nothing is linked to an asset here.</div>
+    <div class="row">
+      <label>Add card for <small>teacher</small><input id="addCardFor" size="24" autocomplete="off" placeholder="teacher name or email"></label>
+      <button id="addCard">Add card</button>
+      <button id="tapNewCard">Tap a new card</button>
+    </div>
+    <div class="row">
+      <label>Scan tag label<input id="scanTagLabel" size="12" value="LP-NEW" autocomplete="off"></label>
+      <button id="scanTag">Scan tag</button>
+      <button id="tapNewTag">Tap a new item tag</button>
+    </div>
+  </details>
 </section>
 
 <section aria-labelledby="h-fp" data-dev="kiosk">
   <span class="who">Student side</span>
-  <h2 id="h-fp">Fingerprint reader <small>AS608, FR-1.3</small> <span class="help" tabindex="0" role="note" data-tip="The student's finger. The list shows active students who are not BLOCKED (needs the staff sign-in); type to search by number or name.
-
-First time for a student: Enroll this finger, then Place finger, then OK / Confirm on the kiosk. Done once per student and finger.
+  <h2 id="h-fp">Fingerprint reader <small>AS608</small> <span class="help" tabindex="0" role="note" data-tip="First time for a student and finger: Enroll this finger, then Place finger, then OK / Confirm on the kiosk.
 In a checkout or return: Place finger when the kiosk asks for it.
-
-The fingerprint is made up from the student no. and the finger index, so the same student and finger always match. Wrong finger sends a random one (not recognized).">?</span></h2>
+The same student and finger always match. Wrong finger (options) sends a random one.">?</span></h2>
   <div class="row">
     <label>Student <small>search, or type a student no.</small><input id="studentNo" size="24" autocomplete="off" placeholder="student no. or name"></label>
+  </div>
+  <div class="row">
     <button id="finger" class="primary">Place finger</button>
     <button id="enroll">Enroll this finger</button>
   </div>
@@ -264,44 +311,16 @@ The fingerprint is made up from the student no. and the finger index, so the sam
       <label class="inline"><input type="checkbox" id="wrongFinger"> Wrong finger (random finger)</label>
       <label class="inline"><input type="checkbox" id="sendImage" checked> Send sensor image (SourceAFIS)</label>
     </div>
-    <details class="more"><summary>How matching works</summary>
-      <div class="hint">Default: the kiosk uploads the sensor <b>image</b> (TAMS-128): 256x288 raw 8-bit gray, base64, with <code>width</code> and <code>height</code>. The API builds a SourceAFIS template in memory, matches it 1:N against enrolled fingers, stores only the encrypted template and discards the image. The image here is a synthetic ridge pattern derived from student no. + finger index; Noise adds pixel noise and a small shift per scan. A match needs a SourceAFIS score of at least <code>Kiosk:SourceAfisThreshold</code> (provisional default 40, not calibrated on real AS608 captures). Untick "Send sensor image" for the legacy 512-byte template (<code>Kiosk:MatchThreshold</code>, Hamming distance, made-up bytes). Fingers enrolled one way only match the same way; delete and re-enroll to switch.</div>
-    </details>
+    <div class="hint">Default: a synthetic 256x288 sensor image from student no. + finger index (TAMS-128). Untick "Send sensor image" for the legacy 512-byte template; fingers enrolled one way only match the same way.</div>
   </details>
 </section>
 
-<section aria-labelledby="h-room" data-dev="room">
-  <span class="who">Room door</span>
-  <h2 id="h-room">Room reader <small>PN532, LED, buzzer (F3)</small> <span class="help" tabindex="0" role="note" data-tip="The reader at a classroom door. After the kiosk checkout, the item must be tapped here in the room the teacher picked.
-
-Item on loan: items out on loan, with the room each one must go to. Picking one switches the reader to that room's station by itself.
-Reader: which room's station taps. Pick another room's reader on purpose to test WRONG_ROOM (red).
-Key: a reader that has a key needs it (ROOM-101's demo key is demo-room-101-key; rotate a key as admin to get a new one). A reader without a key needs the box empty.
-
-Green LED = SUCCESS (checked in). Red = ERROR; the reason (WRONG_ROOM, NOT_BORROWED, UNKNOWN_TAG) shows next to the LED.">?</span></h2>
-  <div class="row">
-    <label>Item on loan <small>search, or type a UID</small><input id="roomTagUid" size="24" autocomplete="off" placeholder="item code, name or tag UID"></label>
-    <button id="tapRoom" class="primary">Tap tag at room door</button>
-    <span>LED <span class="led" id="roomLed" role="img" aria-label="room LED"></span> <span id="roomRes" class="hint"></span></span>
-  </div>
-  <div class="row">
-    <label>Reader <small>room station</small><input id="roomStation" size="16" autocomplete="off" placeholder="search rooms"></label>
-    <label>Key <small>X-Station-Key, empty if none</small><input id="roomKey" size="18" autocomplete="off"></label>
-  </div>
-</section>
+<div class="part" data-dev="phone room"><span class="num">4</span> Teacher approves, item goes to the room</div>
 
 <section class="phone" aria-labelledby="h-phone" data-dev="phone">
   <span class="who">Instructor side</span>
-  <h2 id="h-phone">Instructor phone <small>F2 approval</small> <span class="help" tabindex="0" role="note" data-tip="The teacher's phone. Sign in as the teacher who owns the card that was tapped; the request only reaches the card owner's phone.
-The email box lists teachers (needs the staff sign-in); frozen ones are marked. A frozen teacher cannot approve.
-
-When a student borrows, the request shows here with the photo. Pick the room and class length, then Approve (or Decline). Only rooms with an active room station are offered.">?</span></h2>
-  <div class="row">
-    <label>Teacher email<input id="phEmail" size="22" autocomplete="off" placeholder="teacher name or email"></label>
-    <label>Password<input id="phPw" type="password" size="12" autocomplete="off"></label>
-    <button id="phLogin" class="primary">Log in</button>
-  </div>
-  <div class="hint">Signed in as <b id="phWho">...</b> &middot; live <span class="pill" id="phLive">offline</span></div>
+  <h2 id="h-phone">Instructor phone <small>approval</small></h2>
+  <div class="hint">Requests appear here with the photo. Pick the room and class length, then Approve. Sign in above as the card owner first.</div>
   <div id="phFreeze" class="hint"></div>
   <div id="pending"></div>
   <details class="more"><summary>Live events</summary>
@@ -309,27 +328,34 @@ When a student borrows, the request shows here with the photo. Pick the room and
   </details>
 </section>
 
+<section aria-labelledby="h-room" data-dev="room">
+  <span class="who">Room door</span>
+  <h2 id="h-room">Room reader <small>LED, buzzer</small> <span class="help" tabindex="0" role="note" data-tip="After the checkout, tap the item here in the room the teacher picked.
+Pick the item in 'Item on loan': the reader switches to that room's station by itself and clears the key when that reader has none.
+Green LED = checked in. Red = refused; the reason shows next to the LED.">?</span></h2>
+  <div class="row">
+    <label>Item on loan <small>search, or type a UID</small><input id="roomTagUid" size="24" autocomplete="off" placeholder="item code, name or tag UID"></label>
+    <button id="tapRoom" class="primary">Tap at room door</button>
+  </div>
+  <div class="row"><span>LED <span class="led" id="roomLed" role="img" aria-label="room LED"></span> <span id="roomRes" class="hint"></span></span></div>
+  <div class="row">
+    <label>Reader <small>room station</small><input id="roomStation" size="16" autocomplete="off" placeholder="search rooms"></label>
+    <label>Key <small>empty if the reader has none</small><input id="roomKey" size="18" autocomplete="off"></label>
+  </div>
+</section>
+
+<div class="part" data-dev="admin"><span class="num">5</span> Check the result</div>
+
 <section class="wide" aria-labelledby="h-staff" data-dev="admin">
   <span class="who">Staff side</span>
-  <h2 id="h-staff">Admin and loans <small>GET /loans</small> <span class="help" tabindex="0" role="note" data-tip="Sign in here first with an admin, tech or custodian account. Every search list in the simulator (teachers, cards, items, students, rooms) is read with this sign-in.
-Check that it says your name before you go on; a wrong password locks the account after 5 tries (15 minutes).
-
-The table shows the latest loans; click a row for its detail.
-Manual borrow: staff record a loan by hand when the kiosk or room reader is down.">?</span></h2>
-  <div class="row">
-    <label>Staff email<input id="stEmail" size="22" autocomplete="off"></label>
-    <label>Password<input id="stPw" type="password" size="12" autocomplete="off"></label>
-    <button id="stLogin" class="primary">Log in</button>
-    <span class="hint">Signed in as <b id="stWho">...</b></span>
-  </div>
+  <h2 id="h-staff">Loans <small>newest first, click a row for detail</small></h2>
   <div class="row">
     <button id="loansRefresh">Refresh loans</button>
     <label class="inline"><input type="checkbox" id="loansAuto" checked> auto refresh</label>
   </div>
-  <div class="hint">Click a row for loan detail.</div>
   <div class="scroll"><table id="loans" aria-label="Loans"><thead><tr><th>Loan</th><th>Type</th><th>Asset</th><th>Student</th><th>Status</th><th>Custody</th><th>Room</th><th>Due</th></tr></thead><tbody></tbody></table></div>
   <pre id="loanDetail" hidden></pre>
-  <details class="more" id="mbBox"><summary>Manual borrow <small>POST /loans/manual, when the kiosk or room reader is down (E13)</small></summary>
+  <details class="more" id="mbBox"><summary>Manual borrow <small>when the kiosk or room reader is down (E13)</small></summary>
     <div class="row">
       <label>Student<input id="mbStudent" size="20" value="2024-0002" autocomplete="off" placeholder="student no. or name"></label>
       <label>Destination room<select id="mbRoom"></select></label>
@@ -351,7 +377,7 @@ Manual borrow: staff record a loan by hand when the kiosk or room reader is down
     </div>
     <div class="row"><button id="mbGo" class="primary">Record manual borrow</button><button id="mbReturn">Staff return the last manual loans</button></div>
     <div id="mbRes" class="result" role="status" aria-live="polite">Recorded as the signed-in staff account.</div>
-    <div class="hint">No fingerprint, photo or instructor approval; the student is liable. With the room station up the item still needs the room tap (Room reader panel). Items marked DAMAGED are listed so the refusal can be tried.</div>
+    <div class="hint">No fingerprint, photo or instructor approval; the student is liable. With the room station up the item still needs the room tap.</div>
   </details>
 </section>
 
@@ -370,23 +396,22 @@ Manual borrow: staff record a loan by hand when the kiosk or room reader is down
       <label>Packet loss (%)<input id="loss" type="number" min="0" max="100" value="0" style="width:80px"></label>
       <label>HTTP timeout (s)<input id="timeout" type="number" min="1" max="60" value="5" style="width:80px"></label>
     </div>
-    <div class="hint">Hardware calls only. Use these to test the firmware's retry and timeout handling: a dropped or timed-out request shows in the log and on the LCD, as a lost ESP32 request would.</div>
+    <div class="hint">Hardware calls only, to test the firmware's retry and timeout handling. Wi-Fi off stops polling and heartbeats; the station goes Warning then Offline (US-15).</div>
     <div class="hint" id="hbStatus">Heartbeats start with the page.</div>
-    <div class="hint">Wi-Fi off stops polling and heartbeats. The station goes Warning then Offline within a few windows (US-15). Station health (needs the admin login):</div>
     <div id="health" class="hint">-</div>
   </details>
 </section>
 
 <section class="wide" aria-labelledby="h-log" data-dev="kiosk room phone admin">
-  <details open>
-    <summary><h2 id="h-log" style="display:inline">Event log <small>every request and response: method, URL, status, ms</small> <span class="help" tabindex="0" role="note" data-tip="Every call the simulator makes, newest first. Green = 2xx, red = refused or failed; click a line for the request and response. The error code (for example CARD_INACTIVE) explains a refusal.
-Lines starting with # are the simulator's own notes, such as 'Card belongs to ...'.">?</span></h2></summary>
-    <div class="hint">The download has the station header, request and response bodies of every call. Hand it to whoever writes the firmware as the exact traffic the API expects.</div>
+  <details>
+    <summary><h2 id="h-log" style="display:inline">Event log <small>every request and response</small></h2></summary>
+    <div class="hint">Green = accepted, red = refused or failed; click a line for the request and response. Lines with # are the simulator's own notes. The download is the exact traffic the firmware must send.</div>
     <div class="row"><button id="logClear">Clear</button><button id="logCopy">Copy as text</button><button id="logDownload">Download full log (.json)</button></div>
     <div id="log" aria-live="off"></div>
   </details>
 </section>
 </main>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -397,7 +422,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const DEVICES = ["kiosk", "room", "phone", "admin"];
 const device = DEVICES.find(d => d === (new URLSearchParams(location.search).get("device") || "").toLowerCase()) || "";
 if (device) {
-  for (const sec of document.querySelectorAll("section")) sec.hidden = !(sec.dataset.dev || "").split(" ").includes(device);
+  for (const sec of document.querySelectorAll("section, .part")) sec.hidden = !(sec.dataset.dev || "").split(" ").includes(device);
   const names = { kiosk: "Counter kiosk", room: "Room reader", phone: "Instructor phone", admin: "Admin" };
   $("title").textContent = "TAMS " + names[device] + " (simulated)"; document.title = $("title").textContent;
 }
@@ -430,7 +455,7 @@ const wifiOn = () => $("wifi").checked;
 
 // ---------------------------------------------------------------- log + api
 const logEl = $("log"), LOGS = [];
-function logNote(text) { const d = document.createElement("div"); d.className = "note"; d.textContent = new Date().toLocaleTimeString() + "  # " + text; logEl.prepend(d); }
+function logNote(text) { if (CLICK) CLICK.notes.push(text); const d = document.createElement("div"); d.className = "note"; d.textContent = new Date().toLocaleTimeString() + "  # " + text; logEl.prepend(d); }
 function logLine(cls, text, detail, poll) {
   const d = document.createElement("div"); d.className = cls + (poll ? " poll" : "");
   const det = document.createElement("details"); const sum = document.createElement("summary"); sum.textContent = new Date().toLocaleTimeString() + "  " + text;
@@ -446,8 +471,13 @@ $("logCopy").onclick = async () => { try { await navigator.clipboard.writeText([
 
 const actors = { phone: { tag: "PHONE" }, staff: { tag: "STAFF" } };
 function url(path) { return cfg.base.replace(/\/$/, "") + path; }
-/** opts: body, form, station (send X-Station-Code), key (send X-Station-Key), hw (Wi-Fi gated), actor, poll */
+/** opts: body, form, station (send X-Station-Code), key (send X-Station-Key), hw (Wi-Fi gated), actor, poll, bg (not part of a click) */
 async function api(method, path, o = {}) {
+  const r = await send(method, path, o);
+  if (CLICK && !o.poll && !o.bg) CLICK.calls.push({ method, path, ...r });   // what this button did, for its toast
+  return r;
+}
+async function send(method, path, o) {
   const tag = o.tag || (o.actor ? actors[o.actor].tag : "HW");
   if (o.hw && !wifiOn()) { logLine("s0", `${tag} ${method} ${path} -> BLOCKED (Wi-Fi off)`, "", o.poll); return { status: 0, ok: false, data: null, offline: true }; }
   if (o.hw) { // simulate the ESP32's link: latency, then maybe a lost request
@@ -472,8 +502,105 @@ async function api(method, path, o = {}) {
   if (LOGS.length > 2000) LOGS.shift();
   logLine("s" + Math.floor(res.status / 100), `${tag} ${method} ${path} -> ${res.status}${code} ${ms}ms`,
     `request: ${o.form ? "[multipart " + (o.form.get("file") ? o.form.get("file").size + " bytes JPEG" : "no file") + "]" : o.body !== undefined ? JSON.stringify(redact(o.body)) : "(none)"}\nresponse: ${text.slice(0, 2000)}`, o.poll);
-  if (res.status === 401 && o.actor && !o.retried && await relogin(o.actor)) return api(method, path, { ...o, retried: true });
+  if (res.status === 401 && o.actor && !o.retried && await relogin(o.actor)) return send(method, path, { ...o, retried: true });
   return { status: res.status, ok: res.ok, data };
+}
+
+// ---------------------------------------------------------------- click feedback
+// Every button ends in a toast: busy while it runs, then the API's answer in plain words and how to fix a refusal.
+// ponytail: one click tracked at a time; a second click while the first runs takes over its toast.
+let CLICK = null;
+const HINTS = {
+  INVALID_SESSION_STATE: "The kiosk is on a different step. Do the highlighted step at the top, or Reset kiosk and start again.",
+  SESSION_NOT_FOUND: "No session is open on the kiosk. Tap a card (or Start a RETURN) first.",
+  SESSION_EXPIRED: "The session timed out. Reset kiosk and go through the steps without long pauses.",
+  CARD_UNKNOWN: "This card is not registered. Pick a teacher's card from the Teacher card list.",
+  CARD_INACTIVE: "This card is revoked or lost. Pick another card.",
+  INSTRUCTOR_INACTIVE: "The card's teacher is inactive. Pick another teacher's card.",
+  INSTRUCTOR_FROZEN: "The card's teacher is frozen and cannot approve. Pick another teacher's card.",
+  CARD_OWNER_NOT_INSTRUCTOR: "This card does not belong to a teacher. Pick a teacher's card.",
+  FINGERPRINT_NOT_RECOGNIZED: "This finger is not enrolled for the student. Press Enroll this finger, Place finger, then OK / Confirm. Also check the Student box.",
+  STUDENT_INACTIVE: "The student is inactive. Pick another student.",
+  STUDENT_BLOCKED: "The student is blocked (2 marks). Pick another student.",
+  STUDENT_ON_HOLD: "The student has an overdue or missing item. Return it first, or pick another student.",
+  LOAN_LIMIT_REACHED: "The student already holds the most open loans allowed. Return an item first, or raise max_active_loans_per_student.",
+  TAG_UNKNOWN: "No asset has this tag. Pick an item from the Item tag list, or link the UID to an asset in the web app first.",
+  INVALID_RFID_UID: "A UID is 8 to 20 hex characters (even count).",
+  ASSET_NOT_AVAILABLE: "The item is not in storage (already on loan or at the counter). Pick an item marked 'in storage'.",
+  ASSET_DAMAGED: "The item is marked DAMAGED. Pick another item.",
+  ASSET_NOT_BORROWABLE: "This item or its category cannot be borrowed. Pick another item.",
+  ALREADY_ADDED: "This item is already in the checkout.",
+  NOT_ON_LOAN: "This item is not on loan, so there is nothing to return.",
+  PHOTO_FAILED: "The camera failed. Untick Simulate camera error and try again.",
+  APPROVAL_DECLINED: "The teacher declined. Start again.",
+  APPROVAL_TIMEOUT: "Nobody approved in time. Sign the teacher in first, then start again.",
+  APPROVAL_EXPIRED: "The request expired before the decision. Start again.",
+  APPROVAL_ALREADY_DECIDED: "This request was already approved or declined.",
+  APPROVAL_NOT_FOUND: "This request is gone (decided or expired).",
+  WRONG_ROOM: "This reader is not in the room the teacher approved. Pick the item in 'Item on loan' so the reader switches to the right room.",
+  VERIFIED_LATE: "Checked in, but after the transit window, so it is recorded as late.",
+  NOT_BORROWED: "This item is not on an open loan. Put the item you just borrowed in 'Item on loan'.",
+  UNKNOWN_TAG: "No asset has this tag. Check the Item on loan box.",
+  STATION_NOT_AUTHENTICATED: "Wrong reader key. Clear the Key box if this reader has none, or paste its current key.",
+  STATION_NOT_FOUND: "No station has this code. Check Connection settings (kiosk) or the Reader box (room).",
+  STATION_INACTIVE: "This station is deactivated. Pick another one.",
+  STATION_BUSY: "The kiosk already has an open session. Press Reset kiosk, then try again.",
+  INVALID_CREDENTIALS: "Wrong email or password. Check it before trying again: 5 failures lock the account for 15 minutes.",
+  LOGIN_FAILED: "Wrong email or password. Check it before trying again: 5 failures lock the account for 15 minutes.",
+  ACCOUNT_LOCKED: "Too many wrong passwords. Wait 15 minutes.",
+  LOCKED_OUT: "Too many wrong passwords. Wait 15 minutes.",
+  ENROLLMENT_ALREADY_OPEN: "An enrollment is already waiting on the kiosk. Reset kiosk, then try again.",
+  FINGER_ALREADY_ENROLLED: "This finger is already enrolled. Just Place finger.",
+  TAG_ALREADY_ASSIGNED: "This UID already belongs to another card or item.",
+};
+const STATUS_HINTS = { 401: "Not signed in, or the sign-in expired. Sign in again in step 1.", 403: "This account is not allowed to do that. Sign in with another role in step 1.", 404: "Not found.", 500: "The server failed. See the event log and the API log." };
+function toast(kind, title, why, fix) {
+  const t = document.createElement("div"); t.className = "toast " + kind;
+  const x = Object.assign(document.createElement("button"), { textContent: "×", title: "Dismiss" }); x.setAttribute("aria-label", "Dismiss"); x.onclick = () => t.remove();
+  t.append(Object.assign(document.createElement("b"), { textContent: title }));
+  if (why) t.append(Object.assign(document.createElement("div"), { className: "why", textContent: why }));
+  if (fix) t.append(Object.assign(document.createElement("div"), { className: "fix", textContent: "Fix: " + fix }));
+  t.append(x); $("toasts").append(t);
+  while ($("toasts").childElementCount > 4) $("toasts").firstChild.remove();
+  if (kind === "ok") setTimeout(() => t.remove(), 5000);   // refusals stay until dismissed or pushed out
+}
+/** One click's outcome: its last API call decides, refusals inside a 200 (failureCode, red LED) count as refusals. */
+function report(label, c, err) {
+  if (err) return toast("bad", label + ": simulator error", String(err.message || err), "Reload the page. If it repeats, send the event log.");
+  const notes = c.notes.join(" ");
+  const last = c.calls.at(-1);
+  if (!last) return toast(notes ? "warn" : "ok", label, notes || "Done. Nothing needed the API.");
+  const d = last.data || {};
+  if (!last.status) return toast("bad", label + ": no answer", last.timedOut ? "The request timed out." : "Wi-Fi is off, the packet was dropped, or the server cannot be reached.", "Tick Wi-Fi on, check packet loss in Advanced, and that the API is up.");
+  if (!last.ok) {
+    const code = d.code || "", detail = d.detail || d.title || d.message || "";
+    const errs = d.errors ? Object.entries(d.errors).map(([k, v]) => `${k}: ${[].concat(v).join(" ")}`).join("; ") : "";
+    return toast("bad", `${label}: refused (${last.status}${code ? " " + code : ""})`, [detail, errs, notes].filter(Boolean).join(" "), HINTS[code] || STATUS_HINTS[last.status] || "See the event log for the full answer.");
+  }
+  if (d.finished && d.status !== "COMPLETED" && d.failureCode) return toast("bad", `${label}: denied (${d.failureCode})`, (d.lcdLines || []).filter(Boolean).join(" / "), HINTS[d.failureCode]);
+  if (d.signal === "ERROR") return toast("bad", `${label}: ${d.result}`, d.assetCode || "", HINTS[d.result]);
+  if (d.result === "VERIFIED_LATE") return toast("warn", `${label}: ${d.result} ${d.assetCode || ""}`, HINTS.VERIFIED_LATE);
+  const summary = d.lcdLines ? d.lcdLines.filter(Boolean).join(" / ") : d.result ? `${d.result} ${d.assetCode || ""}` : `${last.method} ${last.path} accepted.`;
+  toast("ok", label, [summary, notes].filter(Boolean).join(" "));
+}
+/** Wraps a button's onclick: busy spinner while it runs, a toast when it is done. */
+function withFeedback(btn) {
+  const fn = btn.onclick; if (!fn || btn.dataset.fb) return; btn.dataset.fb = "1";
+  btn.onclick = async e => {
+    if (btn.getAttribute("aria-busy") === "true") return;
+    const label = (btn.getAttribute("aria-label") || btn.textContent).trim(), click = CLICK = { calls: [], notes: [] };
+    btn.setAttribute("aria-busy", "true");
+    let err = null; try { await fn.call(btn, e); } catch (x) { err = x; }
+    btn.removeAttribute("aria-busy"); if (CLICK === click) CLICK = null;
+    report(label, click, err);
+  };
+}
+function paintWho() {
+  for (const [id, actor, name] of [["pillStaff", "staff", "Staff"], ["pillPhone", "phone", "Teacher"]]) {
+    const a = actors[actor], el = $(id);
+    el.textContent = a.token && a.user ? `${name}: ${a.user.firstName} ${a.user.lastName}` : `${name}: not signed in`;
+    el.className = "chip state " + (a.token ? "ok" : "bad");
+  }
 }
 const redact = b => b && typeof b === "object" ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k, /password|token|template|image/i.test(k) ? "[hidden]" : v])) : b;
 
@@ -489,7 +616,7 @@ async function refreshToken(actor) {
   const r = await api("POST", "/auth/refresh", { body: { refreshToken: a.refresh }, tag: a.tag });
   if (r.ok) { a.token = r.data.accessToken; a.refresh = r.data.refreshToken; if (r.data.user) a.user = r.data.user; }
   else { a.token = a.refresh = null; }
-  saveAuth(); return r.ok;
+  saveAuth(); paintWho(); return r.ok;
 }
 /** Picks up the sign-in saved before a refresh; false when there is none or it expired. */
 async function restoreAuth(actor) {
@@ -501,8 +628,8 @@ async function restoreAuth(actor) {
 async function login(actor, email, password) {
   const a = actors[actor]; a.email = email; a.password = password;
   const r = await api("POST", "/auth/login", { body: { email, password }, tag: a.tag });
-  if (!r.ok) { a.token = a.refresh = a.password = null; saveAuth(); return false; }   // never retry a rejected password (5 failures lock the account)
-  a.token = r.data.accessToken; a.refresh = r.data.refreshToken; a.user = r.data.user; saveAuth(); return true;
+  if (!r.ok) { a.token = a.refresh = a.password = null; saveAuth(); paintWho(); return false; }   // never retry a rejected password (5 failures lock the account)
+  a.token = r.data.accessToken; a.refresh = r.data.refreshToken; a.user = r.data.user; saveAuth(); paintWho(); return true;
 }
 async function relogin(actor) {
   const a = actors[actor];
@@ -541,6 +668,9 @@ function coach(btn, text) {
   for (const b of document.querySelectorAll("button.next")) b.classList.remove("next");
   if (btn && $(btn)) $(btn).classList.add("next");
   $("coach").textContent = text;
+  // "Do the next step" presses the highlighted button for you, when this page shows it
+  const b = btn && $(btn); $("coachGo").hidden = !b || !!b.closest("[hidden]");
+  if (b) $("coachGo").textContent = "Do it: " + b.textContent.trim();
 }
 const COACH = {
   FINGERPRINT: ["finger", "Place the student's finger on the reader."], ASSET: ["tapTag", "Tap the item's tag on the kiosk."],
@@ -607,8 +737,14 @@ async function kTag(tag) {
   const r = await kiosk("POST", `/kiosk/sessions/${sid() || "00000000-0000-0000-0000-000000000000"}/asset`, { body: { tagUid: tag || cfg.tagUid } });
   if (r.ok) render(r.data); return r;
 }
-async function kConfirm() { const r = await kiosk("POST", `/kiosk/sessions/${sid()}/confirm`); if (r.ok) render(r.data); return r; }
-async function kCancel() { const r = await kiosk("POST", `/kiosk/sessions/${sid()}/cancel`); if (r.ok) render(r.data); return r; }
+async function kConfirm() {
+  if (!sid()) { logNote("Nothing to confirm: no session is open on the kiosk. Start with Tap card."); return null; }
+  const r = await kiosk("POST", `/kiosk/sessions/${sid()}/confirm`); if (r.ok) render(r.data); return r;
+}
+async function kCancel() {
+  if (!sid()) { logNote("Nothing to cancel: no session is open on the kiosk."); return null; }
+  const r = await kiosk("POST", `/kiosk/sessions/${sid()}/cancel`); if (r.ok) render(r.data); return r;
+}
 async function kPhotoOnce(fault) {
   if (fault) return null;
   const blob = await capture(); return blob;
@@ -646,9 +782,9 @@ async function pollLoop() {
   setTimeout(pollLoop, wait);
 }
 
-$("tapCard").onclick = () => { if (K.cardEnroll) return kCardEnrollTap(cfg.cardUid); K.idleShown = false; kStart(null, cfg.cardUid); };
-$("startReturn").onclick = () => { K.idleShown = false; kStart("RETURN"); };
-$("tapTag").onclick = () => kTag(cfg.tagUid);
+$("tapCard").onclick = () => { if (K.cardEnroll) return kCardEnrollTap(cfg.cardUid); K.idleShown = false; return kStart(null, cfg.cardUid); };
+$("startReturn").onclick = () => { K.idleShown = false; return kStart("RETURN"); };
+$("tapTag").onclick = () => { if (!sid()) logNote("No session is open: tap a card (or Start a RETURN) and place the finger first."); return kTag(cfg.tagUid); };
 $("finger").onclick = () => kFinger();
 $("ok").onclick = () => kConfirm();
 $("cancel").onclick = () => kCancel();
@@ -694,8 +830,12 @@ function picker(id, load) {
 }
 const qs = q => q ? "&q=" + encodeURIComponent(q) : "";
 // ponytail: 100 rows per list (the API page cap); typing searches the server, so larger tables still work
+let listWarned = 0;
 async function staffGet(path) {
-  if (!actors.staff.token) return null;
+  if (!actors.staff.token) {   // a search list with no sign-in stays empty: say why instead of showing nothing
+    if (Date.now() - listWarned > 20000) { listWarned = Date.now(); toast("warn", "The search lists are empty", "They load real cards, items, students and rooms with the staff sign-in.", "Sign in as staff in step 1, or type the value by hand."); }
+    return null;
+  }
   const r = await api("GET", path, { actor: "staff", poll: true }); return r.ok ? r.data : null;
 }
 async function frozenIds() { const v = await staffGet("/violations"); return new Set(v ? v.instructors.map(i => i.id) : []); }
@@ -820,7 +960,7 @@ const t0 = Date.now(); let hbTimer;
 async function heartbeat() {
   const codes = [$("hbKiosk").checked && cfg.station, $("hbRoom").checked && cfg.roomStation].filter(Boolean); let msg = [];
   for (const c of codes) {
-    const r = await api("POST", `/stations/${encodeURIComponent(c)}/heartbeat`, { hw: true, tag: "HB", key: c === cfg.roomStation && c !== cfg.station, body: { firmwareVersion: "1.0.3-sim", rssi: -55 - Math.floor(Math.random() * 15), uptimeS: Math.floor((Date.now() - t0) / 1000), freeHeap: 180000 - Math.floor(Math.random() * 5000) } });
+    const r = await api("POST", `/stations/${encodeURIComponent(c)}/heartbeat`, { hw: true, bg: true, tag: "HB", key: c === cfg.roomStation && c !== cfg.station, body: { firmwareVersion: "1.0.3-sim", rssi: -55 - Math.floor(Math.random() * 15), uptimeS: Math.floor((Date.now() - t0) / 1000), freeHeap: 180000 - Math.floor(Math.random() * 5000) } });
     msg.push(`${c}: ${r.offline ? "blocked" : r.status}`);
   }
   $("hbStatus").textContent = "Last heartbeat " + new Date().toLocaleTimeString() + " " + msg.join(", ");
@@ -855,7 +995,7 @@ async function connectHub(actor) {
 function setLive(on, text) { sr.live = on; const el = $("phLive"); el.textContent = text; el.className = "pill " + (on ? "ok" : "warn"); }
 function addEvent(name, p) { const d = document.createElement("div"); d.textContent = new Date().toLocaleTimeString() + " " + name + " " + JSON.stringify(p).slice(0, 160); $("events").prepend(d); while ($("events").childElementCount > 60) $("events").lastChild.remove(); }
 async function phoneLogin() {
-  if (!$("phPw").value) { $("phWho").textContent = "nobody: enter the teacher's password"; return false; }
+  if (!$("phPw").value) { $("phWho").textContent = "nobody: enter the teacher's password"; if (CLICK) logNote("Enter the teacher's password first (step 1)."); return false; }
   const ok = await login("phone", cfg.phEmail, $("phPw").value);
   if (ok) phoneSignedIn(); else $("phWho").textContent = "login failed. Check the password before trying again (5 failures lock the account).";
   return ok;
@@ -889,6 +1029,7 @@ function renderPending() {
     const ap = document.createElement("button"); ap.textContent = "Approve"; ap.className = "primary"; ap.onclick = () => decide(it.sessionId, true, room.value, +len.value);
     const de = document.createElement("button"); de.textContent = "Decline"; de.className = "danger"; de.onclick = () => decide(it.sessionId, false);
     const left = document.createElement("span"); left.className = "hint"; left.textContent = " expires " + new Date(it.expiresAt).toLocaleTimeString();
+    withFeedback(ap); withFeedback(de);
     const row = document.createElement("div"); row.className = "row"; row.append(room, len, ap, de, left); c.append(t, img, row); box.append(c);
   }
 }
@@ -901,7 +1042,7 @@ setInterval(() => { if (sr.live) refreshPending(); }, 15000);
 
 // ---------------------------------------------------------------- staff / loans
 async function staffLogin() {
-  if (!$("stPw").value) { $("stWho").textContent = "nobody: enter the staff password"; return false; }
+  if (!$("stPw").value) { $("stWho").textContent = "nobody: enter the staff password"; if (CLICK) logNote("Enter the staff password first (step 1)."); return false; }
   const ok = await login("staff", cfg.stEmail, $("stPw").value);
   if (ok) staffSignedIn(); else $("stWho").textContent = "login failed. Check the password before trying again (5 failures lock the account).";
   return ok;
@@ -1265,6 +1406,10 @@ $("resetDb").onclick = async () => {
 window.SIM = { runScenario, SCEN, api, actors, K, checkoutFlow, returnFlow, cfg, phoneLogin, staffLogin, manualBorrow, staffReturn };
 
 // ---------------------------------------------------------------- boot
+// every button gets a spinner and a toast; the one-click flows and Reset database report in their own result box
+for (const b of document.querySelectorAll("button")) if (!b.closest("#scenBox") && b.id !== "resetDb") withFeedback(b);
+$("coachGo").addEventListener("click", () => { const b = document.querySelector("button.next"); if (b) { b.scrollIntoView({ block: "center", behavior: "smooth" }); b.click(); } });
+paintWho();
 lcdSet(IDLE_LCD);
 paintSteps(0); coachFor(null);
 // keep the sign-ins from before a refresh; otherwise sign in with the pre-filled demo account (nothing is sent without a password)
