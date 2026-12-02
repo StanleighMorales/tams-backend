@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Tams.Api.Data;
 using Tams.Api.Live;
 
 namespace Tams.Api.Tests.Integration;
@@ -80,5 +82,23 @@ public class InstructorLoanEventTests(ApiFixture api)
         Assert.Contains(LiveHub.UserGroup(rig.InstructorId), groups);
         // Another instructor's group never hears about this loan.
         Assert.DoesNotContain(LiveHub.UserGroup(api.UserIds["INSTRUCTOR"]), groups);
+    }
+
+    [Fact]
+    public async Task A_tap_at_a_reader_outside_the_destination_room_is_wrong_room_and_raises_an_anomaly()
+    {
+        var rig = await KioskRig.Create(api);
+        var asset = await rig.Asset();
+        await rig.Checkout(asset.RfidTag);
+        var otherRoom = await Seed.Room(rig.Admin);
+        var (_, reader) = await Seed.Station(rig.Admin, otherRoom, "ROOM_STATION");
+
+        var scan = await api.NoAuth().PostRawAsync($"/api/stations/{reader}/scans", $$"""{"tagUid":"{{asset.RfidTag}}"}""").Ok();
+        Assert.Equal("WRONG_ROOM", scan.GetProperty("result").GetString());
+        Assert.Equal("ERROR", scan.GetProperty("signal").GetString());
+
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TamsDbContext>();
+        Assert.Single(db.Anomalies.Where(a => a.AssetId == asset.Id && a.RoomId == otherRoom && a.Type == AnomalyType.WrongRoom));
     }
 }

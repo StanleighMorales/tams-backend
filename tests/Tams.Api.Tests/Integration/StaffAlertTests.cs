@@ -102,6 +102,30 @@ public class StaffAlertTests(ApiFixture api)
     }
 
     [Fact]
+    public async Task A_left_open_wrong_room_anomaly_does_not_silence_the_next_loan_of_the_same_item()
+    {
+        var admin = await api.As("ADMIN");
+        var (s, _) = await Arrange();
+        var student = await Seed.Student(admin);
+        using var scope = api.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TamsDbContext>();
+        var now = DateTimeOffset.UtcNow;
+
+        var first = await AddLoan(db, s, s.Asset, null, student.Id, now);
+        await DeviceEndpoints.RaiseAsync(db, new Outbox(), AnomalyType.WrongRoom, s.Asset, first, s.Station, now, default);
+        first.Status = LoanStatus.Returned; // returned; its anomaly stays open until staff resolve it
+        first.ReturnedAt = now;
+        await db.SaveChangesAsync();
+
+        var second = await AddLoan(db, s, s.Asset, null, student.Id, now);
+        await DeviceEndpoints.RaiseAsync(db, new Outbox(), AnomalyType.WrongRoom, s.Asset, second, s.Station, now, default);
+        await db.SaveChangesAsync();
+
+        Assert.Single(db.Anomalies.Where(a => a.LoanId == second.Id && a.Type == AnomalyType.WrongRoom));
+        Assert.Single(For(db, second.Id), r => r.RecipientUserId == s.InstructorId);
+    }
+
+    [Fact]
     public async Task An_unborrowed_tap_goes_to_staff_only()
     {
         var (s, _) = await Arrange();
