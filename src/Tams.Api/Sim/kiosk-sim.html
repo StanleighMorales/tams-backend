@@ -1166,6 +1166,8 @@ async function startAddCard(email) {
 async function kCardEnrollTap(uid) {
   if (!K.cardEnroll) { logNote("Not in card enrollment mode: press Add card first"); return null; }
   const r = await kiosk("POST", `/kiosk/${stationCode()}/card-enrollment/${K.cardEnroll.id}/tap`, { body: { cardUid: uid } });
+  // an armed event ("Start borrowing" / "Start return"): the coordinator's card opened the kiosk session itself
+  if (r.ok && r.data.sessionId) { K.cardEnroll = null; render(r.data); return r; }
   if (r.ok) { lcdSet(r.data.lcdLines); (r.data.status === "COMPLETED" ? SOUNDS.OK : SOUNDS.DENY)(); if (r.data.status === "COMPLETED") K.cardEnroll = null; }
   else if (r.status === 409) K.cardEnroll = null;
   K.idleShown = false;   // the next poll repaints the prompt (still waiting) or the idle text

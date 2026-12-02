@@ -150,7 +150,14 @@ public static class KioskEndpoints
         var uid = "";
         if (requested != SessionType.Return && !RfidUid.TryNormalize(req.CardUid, out uid))
             return Invalid("cardUid", "Required: the card UID in hex.");
+        return (await StartAsync(station, uid, requested, null, db, settings, hub, ct)).Result;
+    }
 
+    /// <summary>Opens a session on an authenticated station. With eventId (staff pressed "Start borrowing" or "Start return"
+    /// on that event) the event is fixed: it must be this coordinator's, and a batch may open before the event starts.</summary>
+    internal static async Task<(CheckoutSession? Session, IResult Result)> StartAsync(Station station, string uid, SessionType? requested,
+        Guid? eventId, TamsDbContext db, ISettings settings, IHubContext<LiveHub> hub, CancellationToken ct)
+    {
         await EnrollmentSessions.ExpireStaleAsync(db, ct); // an expired enrollment must not keep the station busy
         var now = DateTimeOffset.UtcNow;
         var outbox = new Outbox();
@@ -164,7 +171,7 @@ public static class KioskEndpoints
             var open = await LockAsync(db, openId, ct);
             if (open is null || !IsOpen(open.Status)) continue;
             if (open.Type == SessionType.Enrollment)
-                return Problems.Conflict("STATION_BUSY", "An enrollment session is open on this kiosk.");
+                return (null, Problems.Conflict("STATION_BUSY", "An enrollment session is open on this kiosk."));
             await EndAsync(db, open, SessionStatus.Cancelled, "SUPERSEDED", ["Cancelled", "", "", ""], outbox, now, ct);
         }
         await db.SaveChangesAsync(ct); // close them before the insert: one open session per station is a unique index
@@ -209,8 +216,13 @@ public static class KioskEndpoints
                 }
                 else
                 {
+                    var batch = session.Type == SessionType.EventBatch;
                     var evt = !user.IsEventCoordinator ? null
-                        : session.Type == SessionType.EventBatch ? running
+                        : eventId is Guid forced ? await db.Events.AsNoTracking().FirstOrDefaultAsync(e => e.Id == forced && e.CoordinatorUserId == user.Id
+                            && (batch ? (e.Status == EventStatus.Scheduled || e.Status == EventStatus.Active) && e.EndsAt > now
+                                : db.Loans.Any(l => l.EventId == e.Id
+                                    && (l.Status == LoanStatus.Active || l.Status == LoanStatus.Overdue || l.Status == LoanStatus.Missing))), ct)
+                        : batch ? running
                         : await db.Events.AsNoTracking()
                             .Where(e => e.CoordinatorUserId == user.Id && db.Loans.Any(l => l.EventId == e.Id
                                 && (l.Status == LoanStatus.Active || l.Status == LoanStatus.Overdue || l.Status == LoanStatus.Missing)))
@@ -246,10 +258,10 @@ public static class KioskEndpoints
         }
         catch (DbUpdateException ex) when (Support.IsUniqueViolation(ex))
         {
-            return Problems.Conflict("STATION_BUSY", "The kiosk already has an open session.");
+            return (null, Problems.Conflict("STATION_BUSY", "The kiosk already has an open session."));
         }
         await outbox.FlushAsync(hub);
-        return Results.Ok(View(session, now, await settings.GetIntAsync(SettingKeys.PollInterval, ct)));
+        return (session, Results.Ok(View(session, now, await settings.GetIntAsync(SettingKeys.PollInterval, ct))));
     }
 
     static Task<Event?> RunningEventAsync(TamsDbContext db, Guid coordinatorId, DateTimeOffset now, CancellationToken ct) =>

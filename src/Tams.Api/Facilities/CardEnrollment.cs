@@ -1,10 +1,15 @@
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Tams.Api.Assets;
 using Tams.Api.Auth;
 using Tams.Api.Common;
 using Tams.Api.Data;
+using Tams.Api.Data.Entities;
 using Tams.Api.Enrollment;
 using Tams.Api.Http;
+using Tams.Api.Kiosk;
+using Tams.Api.Live;
+using Tams.Api.Settings;
 
 namespace Tams.Api.Facilities;
 
@@ -12,6 +17,7 @@ record CardEnrollmentStart(Guid? UserId);
 record CardEnrollmentTap(string? CardUid);
 record CardEnrollmentError(string Code, string Detail);
 record TagScanStart(Guid? AssetId, string? Label);
+record EventKioskStart(string? Type);
 
 record CardEnrollment(Guid Id, Guid UserId, string UserName, string Email, string Status, DateTimeOffset ExpiresAt,
     CardDto? Card, CardEnrollmentError? LastError);
@@ -20,7 +26,13 @@ record CardEnrollment(Guid Id, Guid UserId, string UserName, string Email, strin
 record TagScan(Guid Id, Guid? AssetId, string Label, string Status, DateTimeOffset ExpiresAt,
     string? TagUid, CardEnrollmentError? LastError);
 
-/// <summary>What a kiosk poll needs to switch to enrollment mode. For ASSET_TAG, UserName carries the asset label.</summary>
+/// <summary>"Start borrowing" / "Start return" on an event: the idle kiosk waits for the coordinator's card, which opens
+/// the EVENT_BATCH or EVENT_RETURN session for this event. SessionId is set once it opened.</summary>
+record EventKiosk(Guid Id, Guid EventId, string Kind, string Title, string Status, DateTimeOffset ExpiresAt,
+    Guid? SessionId, CardEnrollmentError? LastError);
+
+/// <summary>What a kiosk poll needs to switch to enrollment mode. For ASSET_TAG, UserName carries the asset label;
+/// for EVENT_BATCH and EVENT_RETURN, the event title.</summary>
 record CardEnrollmentPrompt(Guid Id, string Kind, string UserName, string Email, DateTimeOffset ExpiresAt);
 
 /// <summary>
@@ -31,14 +43,15 @@ record CardEnrollmentPrompt(Guid Id, string Kind, string UserName, string Email,
 /// </summary>
 sealed class CardEnrollmentDesk
 {
-    public const string CardKind = "CARD", AssetTag = "ASSET_TAG";
+    public const string CardKind = "CARD", AssetTag = "ASSET_TAG", EventBatch = "EVENT_BATCH", EventReturn = "EVENT_RETURN";
+    public static bool IsEvent(string kind) => kind is EventBatch or EventReturn;
     public static readonly TimeSpan Lifetime = TimeSpan.FromSeconds(90);
     static readonly TimeSpan KeepFinished = TimeSpan.FromMinutes(10);
 
     sealed class Entry
     {
         public Guid Id, UserId;
-        public Guid? StartedBy, AssetId;
+        public Guid? StartedBy, AssetId, SessionId; // AssetId doubles as the event id for the event kinds
         public string Kind = CardKind, UserName = "", Email = "", Status = "WAITING";
         public DateTimeOffset ExpiresAt;
         public DateTimeOffset? EndedAt;
@@ -55,6 +68,7 @@ sealed class CardEnrollmentDesk
 
     static CardEnrollment View(Entry e) => new(e.Id, e.UserId, e.UserName, e.Email, e.Status, e.ExpiresAt, e.Card, e.LastError);
     static TagScan TagView(Entry e) => new(e.Id, e.AssetId, e.UserName, e.Status, e.ExpiresAt, e.TagUid, e.LastError);
+    static EventKiosk EventView(Entry e) => new(e.Id, e.AssetId!.Value, e.Kind, e.UserName, e.Status, e.ExpiresAt, e.SessionId, e.LastError);
 
     void Sweep(DateTimeOffset now)
     {
@@ -90,11 +104,26 @@ sealed class CardEnrollmentDesk
         lock (gate) return TagView(Add(new Entry { Kind = AssetTag, AssetId = assetId, UserName = label, StartedBy = startedBy }));
     }
 
-    // An id of one kind is not visible as the other: Get filters by kind. Call inside the lock.
+    public EventKiosk StartEvent(Guid eventId, string kind, string title, Guid? startedBy)
+    {
+        lock (gate) return EventView(Add(new Entry { Kind = kind, AssetId = eventId, UserName = title, StartedBy = startedBy }));
+    }
+
+    // An id of one kind is not visible as the other: Get filters by kind (both event kinds count as one). Call inside the lock.
     Entry? Get(Guid id, string kind)
     {
         Sweep(DateTimeOffset.UtcNow);
-        return entries.TryGetValue(id, out var e) && e.Kind == kind ? e : null;
+        return entries.TryGetValue(id, out var e) && (e.Kind == kind || IsEvent(e.Kind) && IsEvent(kind)) ? e : null;
+    }
+
+    public EventKiosk? FindEvent(Guid id)
+    {
+        lock (gate) return Get(id, EventBatch) is { } e ? EventView(e) : null;
+    }
+
+    public EventKiosk? CancelEvent(Guid id)
+    {
+        lock (gate) return CancelEntry(id, EventBatch) is { } e ? EventView(e) : null;
     }
 
     public CardEnrollment? Find(Guid id)
@@ -159,6 +188,15 @@ sealed class CardEnrollmentDesk
         }
     }
 
+    public void CompleteEvent(Guid id, Guid sessionId)
+    {
+        lock (gate)
+        {
+            var e = entries[id];
+            (e.Claimed, e.Status, e.SessionId, e.LastError, e.EndedAt) = (false, "COMPLETED", sessionId, null, DateTimeOffset.UtcNow);
+        }
+    }
+
     public TagScan CompleteTagScan(Guid id, string tagUid)
     {
         lock (gate)
@@ -201,7 +239,66 @@ public static class CardEnrollmentEndpoints
         t.MapPost("/", StartTagScan).RequireRoles(FacilityRoles.Write);
         t.MapGet("/{id:guid}", GetTagScan).RequireRoles(FacilityRoles.Write);
         t.MapPost("/{id:guid}/cancel", CancelTagScan).RequireRoles(FacilityRoles.Write);
+
+        // "Start borrowing" / "Start return" on an event: counter staff, the same roles as the counter page.
+        var e = app.MapGroup("/events").WithTags("Events");
+        e.MapPost("/{id:guid}/kiosk", StartEventKiosk).RequireRoles(CounterRoles);
+        e.MapGet("/kiosk/{id:guid}", GetEventKiosk).RequireRoles(CounterRoles);
+        e.MapPost("/kiosk/{id:guid}/cancel", CancelEventKiosk).RequireRoles(CounterRoles);
         return app;
+    }
+
+    static readonly string[] CounterRoles = [Roles.Admin, Roles.TechStaff, Roles.Custodian];
+
+    static async Task<IResult> StartEventKiosk(Guid id, EventKioskStart? body, HttpContext http, TamsDbContext db, CardEnrollmentDesk desk, CancellationToken ct)
+    {
+        var kind = body?.Type?.Trim().ToUpperInvariant() ?? CardEnrollmentDesk.EventBatch;
+        if (!CardEnrollmentDesk.IsEvent(kind))
+            return Problems.Validation(new Dictionary<string, string[]> { ["type"] = ["EVENT_BATCH or EVENT_RETURN."] });
+        var evt = await db.Events.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (evt is null) return Problems.NotFound("EVENT_NOT_FOUND", "Event not found.");
+        var now = DateTimeOffset.UtcNow;
+        // Checked again at the tap; this only saves staff a wasted trip to the kiosk.
+        if (kind == CardEnrollmentDesk.EventBatch && (evt.Status is EventStatus.Closed or EventStatus.Cancelled || evt.EndsAt <= now))
+            return Problems.Conflict("EVENT_FINISHED", "This event has ended: nothing more can be lent for it.");
+        if (kind == CardEnrollmentDesk.EventReturn && !await db.Loans.AnyAsync(l => l.EventId == id
+                && (l.Status == LoanStatus.Active || l.Status == LoanStatus.Overdue || l.Status == LoanStatus.Missing), ct))
+            return Problems.Conflict("NO_OPEN_EVENT_LOANS", "Nothing from this event is still out.");
+        var request = desk.StartEvent(id, kind, evt.Title, Support.ActorId(http));
+        return Results.Created($"/events/kiosk/{request.Id}", request);
+    }
+
+    static IResult GetEventKiosk(Guid id, CardEnrollmentDesk desk) =>
+        desk.FindEvent(id) is { } r ? Results.Ok(r) : EventKioskNotFound();
+
+    static IResult CancelEventKiosk(Guid id, CardEnrollmentDesk desk) =>
+        desk.CancelEvent(id) is { } r ? Results.Ok(r) : EventKioskNotFound();
+
+    /// <summary>The coordinator's card at an armed kiosk opens the batch (or bulk return) for that event. Any other card
+    /// leaves the request waiting; a denial at the start (a frozen coordinator) does too, and says why.</summary>
+    static async Task<IResult> EventTapAsync(Station station, Guid id, string uid, CardEnrollmentDesk.Claim claim, TamsDbContext db,
+        CardEnrollmentDesk desk, ISettings settings, IHubContext<LiveHub> hub, CancellationToken ct)
+    {
+        var eventId = claim.AssetId!.Value;
+        var coordinator = await db.Events.AsNoTracking().Where(e => e.Id == eventId).Select(e => (Guid?)e.CoordinatorUserId).FirstOrDefaultAsync(ct);
+        var owner = await db.AuthCards.AsNoTracking().Where(c => c.CardUid == uid && c.Status == CardStatus.Active)
+            .Select(c => (Guid?)c.UserId).FirstOrDefaultAsync(ct);
+        if (owner is null || owner != coordinator)
+        {
+            var (code, detail, line) = owner is null
+                ? ("CARD_UNKNOWN", "That card is not registered or not active.", "Card not recognized")
+                : ("NOT_EVENT_COORDINATOR", "Only the event's coordinator can open it.", "Not the coordinator");
+            var waiting = desk.Release(id, new CardEnrollmentError(code, detail));
+            return Results.Ok(new { Id = id, Status = waiting, FailureCode = code, LcdLines = new[] { line, Fit(claim.UserName), "Tap coordinator", "card" } });
+        }
+
+        var type = claim.Kind == CardEnrollmentDesk.EventBatch ? SessionType.EventBatch : SessionType.EventReturn;
+        var (session, result) = await KioskEndpoints.StartAsync(station, uid, type, eventId, db, settings, hub, ct);
+        if (session is null) desk.Release(id, new CardEnrollmentError("STATION_BUSY", "The kiosk already has an open session."));
+        else if (session.Status == SessionStatus.Failed)
+            desk.Release(id, new CardEnrollmentError(session.FailureCode!, KioskSessions.Reason(session.FailureCode!)));
+        else desk.CompleteEvent(id, session.Id);
+        return result; // the kiosk session itself: the kiosk shows it and goes on taking items
     }
 
     static async Task<IResult> StartRequest(CardEnrollmentStart body, HttpContext http, TamsDbContext db, CardEnrollmentDesk desk, CancellationToken ct)
@@ -225,7 +322,7 @@ public static class CardEnrollmentEndpoints
         desk.Cancel(id) is { } r ? Results.Ok(r) : NotFound();
 
     static async Task<IResult> Tap(string stationCode, Guid id, CardEnrollmentTap body, HttpContext http, TamsDbContext db,
-        CardEnrollmentDesk desk, CancellationToken ct)
+        CardEnrollmentDesk desk, ISettings settings, IHubContext<LiveHub> hub, CancellationToken ct)
     {
         var code = stationCode.Trim().ToUpperInvariant();
         var station = await db.Stations.AsNoTracking().FirstOrDefaultAsync(s => s.StationCode == code && s.DeletedAt == null, ct);
@@ -243,6 +340,9 @@ public static class CardEnrollmentEndpoints
         // Whatever happens below, the claim must not stay held, or the request could never be tapped again.
         try
         {
+            if (CardEnrollmentDesk.IsEvent(claim.Kind))
+                return await EventTapAsync(station, id, uid, claim, db, desk, settings, hub, ct);
+
             if (claim.Kind == CardEnrollmentDesk.AssetTag)
             {
                 // Same rule as saving the asset; the asset being edited may keep its own tag.
@@ -305,11 +405,17 @@ public static class CardEnrollmentEndpoints
     internal static string Fit(string text) => text.Length <= 20 ? text : text[..20];
 
     /// <summary>The prompt an idle kiosk shows while a request is waiting.</summary>
-    internal static string[] PromptLines(CardEnrollmentPrompt p) => p.Kind == CardEnrollmentDesk.AssetTag
-        ? ["Scan item tag", Fit(p.UserName), "Tap the item tag", ""]
-        : ["Add card for", Fit(p.UserName), "Tap the new card", ""];
+    internal static string[] PromptLines(CardEnrollmentPrompt p) => p.Kind switch
+    {
+        CardEnrollmentDesk.AssetTag => ["Scan item tag", Fit(p.UserName), "Tap the item tag", ""],
+        CardEnrollmentDesk.EventBatch => ["Event borrowing", Fit(p.UserName), "Coordinator: tap", "your card"],
+        CardEnrollmentDesk.EventReturn => ["Event return", Fit(p.UserName), "Coordinator: tap", "your card"],
+        _ => ["Add card for", Fit(p.UserName), "Tap the new card", ""],
+    };
 
     static IResult NotFound() => Problems.NotFound("CARD_ENROLLMENT_NOT_FOUND", "Card enrollment not found.");
+
+    static IResult EventKioskNotFound() => Problems.NotFound("EVENT_KIOSK_NOT_FOUND", "This kiosk request is gone.");
 
     static IResult TagScanNotFound() => Problems.NotFound("TAG_SCAN_NOT_FOUND", "Tag scan not found.");
 }
