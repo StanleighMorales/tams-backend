@@ -124,12 +124,16 @@ public static class DeviceEndpoints
         });
     }
 
-    /// <summary>One open anomaly per (type, asset, room): repeated wrong taps do not flood the queue.</summary>
+    /// <summary>
+    /// One open anomaly per (type, asset, room, loan): repeated wrong taps do not flood the queue, but a new loan
+    /// is never silenced by an earlier loan's anomaly that staff left open.
+    /// </summary>
     internal static async Task RaiseAsync(TamsDbContext db, Outbox outbox, AnomalyType type, Asset asset, Loan? loan, Station station,
         DateTimeOffset now, CancellationToken ct)
     {
+        var loanId = loan?.Id;
         if (await db.Anomalies.AnyAsync(a => a.Type == type && a.AssetId == asset.Id && a.RoomId == station.RoomId
-                && a.Status != AnomalyStatus.Resolved, ct))
+                && a.LoanId == loanId && a.Status != AnomalyStatus.Resolved, ct))
             return;
         var anomaly = new Anomaly
         {
